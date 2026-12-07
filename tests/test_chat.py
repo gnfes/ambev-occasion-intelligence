@@ -107,3 +107,20 @@ def test_ultima_mensagem_deve_ser_do_usuario(api):
 def test_capital_vira_uf_regiao_e_tipo_de_area():
     c = local.ler_campos("mulheres de 22 anos em Salvador")
     assert c["uf"] == ["BA"] and c["regiao"] == ["Nordeste"] and c["tipo_area"] == ["capital"]
+
+
+def test_numeros_fixos_das_metricas_batem_com_os_relatorios():
+    """CANDIDATOS e IMPORTANCIA são cópias dos relatórios versionados: não podem divergir."""
+    from pathlib import Path
+
+    from occasion.chat import ferramentas as fe
+
+    docs = Path(__file__).resolve().parents[1] / "docs" / "relatorios"
+    candidatos = (docs / "candidatos_occasion_score.md").read_text(encoding="utf-8")
+    for v in fe.CANDIDATOS["pr_auc_avaliacao"].values():
+        assert f"{v:.4f}" in candidatos or f"{v:.4f}".replace(".", ",") in candidatos
+    avaliacao = (docs / "avaliacao_occasion_score.md").read_text(encoding="utf-8")
+    for feature, pct in fe.IMPORTANCIA["queda_pct"].items():
+        nome = "renda_pct" if feature == "renda" else feature
+        linha = next(x for x in avaliacao.splitlines() if x.startswith(f"| {nome} |"))
+        assert round(float(linha.split("|")[3])) == pct

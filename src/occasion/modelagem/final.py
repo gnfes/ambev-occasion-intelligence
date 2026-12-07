@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import sys
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -264,6 +265,8 @@ class OccasionScore:
         caminho.with_suffix(".json").write_text(
             json.dumps(self.metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        if self.score_ref is not None:
+            _escrever_percentis(self, self.score_ref, arquivo_percentis(caminho))
         return caminho
 
 
@@ -284,6 +287,11 @@ def carregar(caminho: Path = ARQUIVO_MODELO) -> OccasionScore:
     if getattr(modelo, "score_ref", None) is None and arquivo_percentis(caminho).exists():
         dados = json.loads(arquivo_percentis(caminho).read_text(encoding="utf-8"))
         modelo.score_ref = np.asarray(dados["probabilidade"], dtype=float)
+    if getattr(modelo, "score_ref", None) is None:
+        raise ValueError(
+            f"{caminho.name} não tem a referência do percentil do Occasion Score: rode "
+            "`uv run python -m occasion.modelagem.final --percentis` para gravá-la"
+        )
     return modelo
 
 
@@ -296,11 +304,20 @@ def ref_nacional(score: np.ndarray, w: np.ndarray, n: int = N_PERCENTIS) -> np.n
 
 
 def gravar_percentis(caminho: Path = ARQUIVO_MODELO) -> Path:
-    """Grava a referência do percentil de um modelo já treinado (lê a POF 2017-18)."""
+    """Grava a referência do percentil de um modelo já treinado (lê a POF 2017-18).
+
+    Usa as mesmas linhas e pesos de `treinar` (2017-18 de `logit_oof`).
+    """
     modelo = joblib.load(caminho)
-    rec = t.preparar(t.carregar("2017_2018"))
+    antiga = t.preparar(t.carregar("2008_2009"))
+    recente = t.preparar(t.carregar("2017_2018"))
+    rec = _juntar(antiga, recente)
+    rec = rec[(rec["edicao"] == recente["edicao"].iloc[0]).to_numpy()].reset_index(drop=True)
     ref = ref_nacional(modelo.prever(rec), rec["peso_metrica"].to_numpy())
-    destino = arquivo_percentis(caminho)
+    return _escrever_percentis(modelo, ref, arquivo_percentis(caminho))
+
+
+def _escrever_percentis(modelo: OccasionScore, ref: np.ndarray, destino: Path) -> Path:
     destino.write_text(
         json.dumps(
             {
@@ -471,6 +488,9 @@ def main() -> None:
     # Importa pelo nome do pacote: rodando com `-m`, este arquivo é `__main__`
     # e o pickle gravaria a classe como `__main__.OccasionScore`.
     modulo = importlib.import_module("occasion.modelagem.final")
+    if "--percentis" in sys.argv:  # só a referência do percentil do modelo servido
+        print(modulo.gravar_percentis())
+        return
     print(modulo.rodar())
 
 

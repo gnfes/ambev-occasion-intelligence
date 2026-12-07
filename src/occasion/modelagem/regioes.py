@@ -39,11 +39,22 @@ SEMENTE = 2026
 
 
 def _recall_topo(y: np.ndarray, p: np.ndarray, sample_weight: np.ndarray) -> float:
+    if not y.any():
+        return float("nan")
     topo = sample_weight * t.fracao_topo(p, sample_weight)
     return float((y * topo).sum() / (y * sample_weight).sum())
 
 
+def _pr_auc(y: np.ndarray, p: np.ndarray, sample_weight: np.ndarray) -> float:
+    """PR-AUC, ou NaN numa réplica sem ocasião (fica fora do IC95)."""
+    if not y.any():
+        return float("nan")
+    return float(average_precision_score(y, p, sample_weight=sample_weight))
+
+
 def _ic(serie: pd.Series) -> list[float]:
+    """IC95 percentil, ignorando réplicas sem ocasião (NaN)."""
+    serie = serie.dropna()
     return [float(serie.quantile(0.025)), float(serie.quantile(0.975))]
 
 
@@ -70,7 +81,7 @@ def avaliar_regiao(
         linha[f"pr_auc_{k}"] = m["pr_auc"]
         linha[f"recall_top10_{k}"] = m["recall_top10"]
         linha[f"lift_top10_{k}"] = m["lift_top10"]
-    for nome, metrica in (("pr_auc", average_precision_score), ("recall_top10", _recall_topo)):
+    for nome, metrica in (("pr_auc", _pr_auc), ("recall_top10", _recall_topo)):
         boot = t.bootstrap_setor(teste, prev, metrica=metrica, n=n_boot, semente=SEMENTE)
         dif_base = boot["sem_regiao"] - boot["baseline"]
         dif_todas = boot["sem_regiao"] - boot["com_regiao"]

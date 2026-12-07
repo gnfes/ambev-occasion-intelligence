@@ -345,7 +345,10 @@ def semana(base: tuple) -> pd.DataFrame:
                     "ic95_ate": ic_[1],
                 }
             )
-    return pd.DataFrame(linhas)
+    grade = pd.DataFrame(linhas)
+    # Rótulo inteiro sem arredondar para cima: 89,6 (faixa média) não vira "90".
+    grade["rotulo"] = grade["score"] // 1
+    return grade
 
 
 try:
@@ -370,7 +373,7 @@ st.altair_chart(
         ],
     )
     + base.mark_text(fontSize=13).encode(
-        text=alt.Text("score:Q", format=".0f"),
+        text=alt.Text("rotulo:Q", format=".0f"),
         color=alt.condition(
             alt.datum.score > grade["score"].max() / 2, alt.value("white"), alt.value("black")
         ),

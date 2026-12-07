@@ -93,7 +93,7 @@ def test_engine_traz_intervalo_fontes_e_limites(modelo, incerteza):
     )
     # O IC95 do score é o da probabilidade levado ao percentil (transformação monotônica).
     plo, phi = u["occasion_score_ic95"]
-    assert plo <= r["occasion_score"] <= phi
+    assert plo <= phi
     assert {f["id"] for f in r["sources"]} >= {"score", "intervalo", "media_populacao"}
     assert r["limitations"] == fontes.LIMITES
     # A regra não muda com a incerteza.

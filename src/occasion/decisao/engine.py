@@ -280,8 +280,16 @@ TURNO_TEXTO = {"manha": "manhã", "almoco": "almoço", "tarde": "tarde", "noite"
 
 
 def escala(modelo: final.OccasionScore, prob: float) -> float:
-    """Occasion Score exibido: percentil 0 a 100 da probabilidade em 2017-18."""
-    return round(float(modelo.percentil(float(prob))), 1)
+    """Occasion Score exibido: percentil 0 a 100 da probabilidade em 2017-18.
+
+    Arredondado a uma casa sem cruzar os cortes 70 e 90: a faixa vem da probabilidade, e um
+    percentil de 89,97 na faixa média não pode aparecer como 90,0.
+    """
+    pct = float(modelo.percentil(float(prob)))
+    faixa = str(modelo.faixa(np.array([float(prob)]))[0])
+    teto = {"baixa": 69.9, "media": 89.9, "alta": 100.0}[faixa]
+    piso = {"baixa": 0.0, "media": 70.0, "alta": 90.0}[faixa]
+    return min(max(round(pct, 1), piso), teto)
 
 
 def escala_ic(modelo: final.OccasionScore, ic_pct: list[float]) -> list[float]:
