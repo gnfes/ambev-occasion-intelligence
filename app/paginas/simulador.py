@@ -221,7 +221,7 @@ def _exemplo(e: dict) -> str:
 st.divider()
 esq, dir_ = st.columns([3, 2], gap="large")
 
-with esq:
+with esq, st.container(border=True, key="recomendacao"):
     st.subheader(f":{R.CORES_FAIXA[faixa]}[{r['recommendation_name']}]")
     if r["recommendation_channel"] and not r.get("activation_plan"):
         st.markdown(f"**Canal:** {r['recommendation_channel']}")
@@ -293,7 +293,7 @@ with esq:
         + f", faixa {R.FAIXAS[bm['classification']].lower()}."
     )
 
-with dir_:
+with dir_, st.container(border=True, key="fatores"):
     st.subheader("Principais fatores")
     st.caption(
         "Contribuição de cada variável em relação a uma pessoa média (SHAP linear da "
