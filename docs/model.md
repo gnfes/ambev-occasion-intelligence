@@ -6,7 +6,7 @@ Ficha do modelo no formato de *model cards* (Mitchell et al., 2019). A base est�
 
 ## Detalhes
 
-- **O que é**: probabilidade calibrada, de 0 a 100, de uma pessoa comer pizza com refrigerante num turno (manhã, almoço, tarde ou noite), dado o momento, o lugar e o perfil.
+- **O que é**: o modelo estima a probabilidade calibrada de uma pessoa comer pizza com refrigerante num turno (manhã, almoço, tarde ou noite), dado o momento, o lugar e o perfil. O Occasion Score exibido é o percentil dessa probabilidade, de 0 a 100, entre as pessoas-turno da POF 2017-18 (mesmo peso das faixas): 99 quer dizer acima de 99% delas. A probabilidade média é 0,33%, e um contexto de sábado à noite chega a 7 ou 8%, o que em escala de 0 a 100 parecia baixo. A transformação é monotônica: a ordem, as faixas e as regras não mudam. A probabilidade continua na saída (`occasion_probability_pct`), e a referência fica em `models/occasion_score_v1.1.0_percentis.json`.
 - **Alvo**: pizza e refrigerante, genérico ou de marca, com até 1 hora de diferença no mesmo turno, declarados no diário alimentar da POF. É consumo real, não um proxy.
 - **Versão**: 1.1.0, treinada em 26/11/2026 em 607.684 pessoa-turnos com 1.479 ocasiões (POF 2008-09 e 2017-18). Arquivos: `models/occasion_score_v1.1.0.joblib` e `.json`.
 - **Arquitetura**:
@@ -14,7 +14,7 @@ Ficha do modelo no formato de *model cards* (Mitchell et al., 2019). A base est�
   - calibração de Platt em previsões fora da amostra de 2017-18 (metades de setores);
   - correção por grupo: um offset no logit calibrado para Nordeste (+0,48), Centro-Oeste (−0,31) e área rural (−0,60).
 - **Features** (7): turno, dia da semana, região, tipo de área (capital, região metropolitana, interior urbano, rural), faixa de idade, sexo e percentil de renda do domicílio.
-- **Faixas**: alta (os 10% maiores scores da população de 2017-18, a partir de 1,02%), média (10% a 30%, a partir de 0,098%) e baixa (o resto).
+- **Faixas**: alta (os 10% maiores da população de 2017-18: score 90 ou mais, probabilidade a partir de 1,02%), média (10% a 30%: score 70 a 90, a partir de 0,098%) e baixa (o resto).
 - **Explicação**: SHAP linear, exato para a logística, em logit calibrado. A contribuição de cada feature soma ao logit do score.
 - **Incerteza**: IC95 por bootstrap de setores censitários, 200 réplicas que refazem todo o pipeline (logística, Platt e offsets).
 - **Licença do código**: nenhuma declarada. Os microdados da POF e do Censo são públicos (IBGE).
@@ -75,9 +75,10 @@ Validação temporal (treino 2008-09, teste 2017-18). Reproduzido por `occasion.
 - **Importância** (queda da PR-AUC ao embaralhar): turno 80%, dia da semana 29%, renda 19%, faixa de idade 13%, região 5%.
 - **Faixas**: a alta (10% da população) concentra 69% das ocasiões; a média (20%), 24%; a baixa (70%), 7%.
 - **Correção por grupo**: fora da amostra, o score errava o nível do Nordeste (previsto ÷ observado 0,68), do Centro-Oeste (1,42) e da área rural (1,63). Com os offsets, medidos em setores que a correção não viu, as razões vão para 0,99, 1,01 e 1,04. O recall nos 10% maiores sobe de 70,1% para 71,7%, e a PR-AUC empata.
-- **Incerteza**: em 2017-18, a meia largura média do IC95 é 48% do score na faixa alta, 62% na média e 97% na baixa. O aviso de faixa incerta aparece em 46% dos casos da faixa alta.
+- **Generalização por região**: treinada na POF 2008-09 sem cada região e testada em 2017-18 só nela, a logística ganha do baseline em PR-AUC nas cinco regiões (IC95 acima de zero), e não ver a região não custa PR-AUC. Ver [generalização por região](relatorios/generalizacao_regiao.md).
+- **Incerteza**: em 2017-18, a meia largura média do IC95 é 48% da probabilidade na faixa alta, 62% na média e 97% na baixa. O aviso de faixa incerta aparece em 46% dos casos da faixa alta.
 
-Relatórios: [experimentos](relatorios/experimentos_occasion_score.md), [candidatos](relatorios/candidatos_occasion_score.md), [avaliação](relatorios/avaliacao_occasion_score.md), [viés por grupo](relatorios/vies_por_grupo.md), [dados sintéticos](relatorios/dados_sinteticos.md).
+Relatórios: [experimentos](relatorios/experimentos_occasion_score.md), [candidatos](relatorios/candidatos_occasion_score.md), [avaliação](relatorios/avaliacao_occasion_score.md), [viés por grupo](relatorios/vies_por_grupo.md), [dados sintéticos](relatorios/dados_sinteticos.md), [generalização por região](relatorios/generalizacao_regiao.md).
 
 ## Considerações éticas
 

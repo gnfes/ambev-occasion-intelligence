@@ -83,10 +83,18 @@ def test_ferramentas_do_gemini_usam_o_engine(api):
     s = app.state
     from occasion.chat.ferramentas import Ferramentas
 
-    consultar, mapa, radar = gemini._funcoes(Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar))
+    consultar, mapa, radar, metricas = gemini._funcoes(
+        Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar)
+    )
     r = consultar("noite", 6.0, "Sudeste", "capital", "25-29", "mulher", 5)
     assert 0 < r["occasion_score"] < 100 and r["faixa"] in {"alta", "media", "baixa"}
     assert "erro" in consultar("noite", 9, "Sudeste", "capital", "25-29", "mulher", 5)
+    m = metricas()
+    assert (
+        m["validacao_temporal"]["modelo"]["pr_auc"]
+        > m["validacao_temporal"]["baseline_dia_x_turno"]["pr_auc"]
+    )
+    assert "percentil" in m["escala_do_score"]
     assert mapa("sp", 3)["ranking"][0]["uf"] == "SP"
     assert radar("")["alertas"]
 
@@ -99,3 +107,20 @@ def test_ultima_mensagem_deve_ser_do_usuario(api):
 def test_capital_vira_uf_regiao_e_tipo_de_area():
     c = local.ler_campos("mulheres de 22 anos em Salvador")
     assert c["uf"] == ["BA"] and c["regiao"] == ["Nordeste"] and c["tipo_area"] == ["capital"]
+
+
+def test_numeros_fixos_das_metricas_batem_com_os_relatorios():
+    """CANDIDATOS e IMPORTANCIA são cópias dos relatórios versionados: não podem divergir."""
+    from pathlib import Path
+
+    from occasion.chat import ferramentas as fe
+
+    docs = Path(__file__).resolve().parents[1] / "docs" / "relatorios"
+    candidatos = (docs / "candidatos_occasion_score.md").read_text(encoding="utf-8")
+    for v in fe.CANDIDATOS["pr_auc_avaliacao"].values():
+        assert f"{v:.4f}" in candidatos or f"{v:.4f}".replace(".", ",") in candidatos
+    avaliacao = (docs / "avaliacao_occasion_score.md").read_text(encoding="utf-8")
+    for feature, pct in fe.IMPORTANCIA["queda_pct"].items():
+        nome = "renda_pct" if feature == "renda" else feature
+        linha = next(x for x in avaliacao.splitlines() if x.startswith(f"| {nome} |"))
+        assert round(float(linha.split("|")[3])) == pct

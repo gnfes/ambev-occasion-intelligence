@@ -12,7 +12,8 @@ import rotulos as R
 st.title("Simulador de ocasião")
 st.caption(
     "Escolha um momento, um lugar e um público. A API calcula o Occasion Score "
-    "(probabilidade calibrada de pizza com refrigerante no turno, POF/IBGE) e o Decision "
+    "(posição de 0 a 100 do contexto entre as pessoas-turno da POF 2017-18, pela "
+    "probabilidade calibrada de pizza com refrigerante no turno) e o Decision "
     "Engine escolhe a categoria de ativação por regras documentadas."
 )
 
@@ -92,12 +93,17 @@ def pct(x: float) -> str:
 
 
 def num(x: float) -> str:
-    """Mesmo formato do engine: 2 algarismos significativos abaixo de 0,1, para não virar 0,00."""
-    return f"{x:.2f}" if x >= 0.1 else f"{x:.2g}"
+    """Score (percentil) com uma casa e vírgula, como na justificativa do engine."""
+    return f"{x:.1f}".replace(".", ",")
+
+
+def prob(x: float) -> str:
+    """Probabilidade em %: 2 algarismos significativos abaixo de 0,1, para não virar 0,00."""
+    return (f"{x:.2f}" if x >= 0.1 else f"{x:.2g}").replace(".", ",")
 
 
 ic = inc.get("occasion_score_ic95")
-prob = inc.get("prob_faixa") or {}
+prob_faixa = inc.get("prob_faixa") or {}
 c1, c2, c3, c4 = st.columns(4)
 c1.metric(
     "Occasion Score",
@@ -108,10 +114,15 @@ c1.metric(
 c2.metric(
     "Faixa",
     R.FAIXAS[faixa],
-    f"em {100 * prob[faixa]:.0f}% das reamostragens" if prob else None,
+    f"em {100 * prob_faixa[faixa]:.0f}% das reamostragens" if prob_faixa else None,
     delta_color="off",
 )
-c3.metric("Comparado à média da população", f"{r['occasion_score'] / media:.1f}×")
+c3.metric(
+    "Chance no turno",
+    f"{prob(r['occasion_probability_pct'])}%",
+    f"{r['occasion_probability_pct'] / media:.1f}× a média ({prob(media)}%)".replace(".", ","),
+    delta_color="off",
+)
 if pc.get("percentil_na_classe") is not None:
     c4.metric(
         f"Posição na classe {pc['classe']}",
@@ -120,30 +131,26 @@ if pc.get("percentil_na_classe") is not None:
         delta_color="off",
     )
 st.caption(
-    f"O score é a chance, em %, de esta pessoa comer pizza com refrigerante neste turno. "
-    f"A média da população em 2017-18 é {media:.2f}. Faixa alta = 10% maiores scores da "
-    "população; média = 10% a 30%. A posição na classe compara o score só com pessoas da "
+    "O score diz em que posição, de 0 a 100, este contexto fica entre todas as pessoas-turno "
+    "da POF 2017-18: 99 quer dizer acima de 99% delas. Faixa alta = 90 ou mais (10% maiores); "
+    "média = 70 a 90. A chance no turno é a probabilidade calibrada de pizza com refrigerante, "
+    f"contra a média de {prob(media)}% da população. A posição na classe compara o score só com pessoas da "
     "mesma classe de renda: serve para mirar as classes B a D sem inflar o score, e não "
     "muda a recomendação. O score já vem corrigido nos grupos em que o modelo errava o "
     "nível fora da amostra (Nordeste, Centro-Oeste e rural)."
 )
 
 if ic:
-    cortes = meta["faixas"]
     faixas_df = pd.DataFrame(
         {
             "faixa": ["Baixa", "Média", "Alta"],
-            "de": [0.0, 100 * cortes["corte_media"], 100 * cortes["corte_alta"]],
-            "ate": [
-                100 * cortes["corte_media"],
-                100 * cortes["corte_alta"],
-                max(ic[1], 100 * cortes["corte_alta"]) * 1.3,
-            ],
+            "de": [0.0, 70.0, 90.0],
+            "ate": [70.0, 90.0, 100.0],
             "y": "score",
         }
     )
     ponto = pd.DataFrame([{"score": r["occasion_score"], "lo": ic[0], "hi": ic[1], "y": "score"}])
-    escala = alt.Scale(type="symlog", constant=0.05, domain=[0, float(faixas_df["ate"].max())])
+    escala = alt.Scale(domain=[0, 100])
     fundo = (
         alt.Chart(faixas_df)
         .mark_bar(opacity=0.55, size=36)
@@ -152,7 +159,7 @@ if ic:
                 "de:Q",
                 scale=escala,
                 title=None,
-                axis=alt.Axis(values=[0, 0.1, 0.5, 1, 2, 5, 10, 20, 50]),
+                axis=alt.Axis(values=[0, 20, 40, 60, 70, 80, 90, 100]),
             ),
             x2="ate:Q",
             y=alt.Y("y:N", axis=None),
@@ -165,8 +172,8 @@ if ic:
             ),
             tooltip=[
                 "faixa",
-                alt.Tooltip("de:Q", format=".2f"),
-                alt.Tooltip("ate:Q", format=".2f"),
+                alt.Tooltip("de:Q", format=".0f"),
+                alt.Tooltip("ate:Q", format=".0f"),
             ],
         )
     )
@@ -182,15 +189,15 @@ if ic:
             x=alt.X("score:Q", scale=escala),
             y=alt.Y("y:N", axis=None),
             tooltip=[
-                alt.Tooltip("score:Q", format=".2f", title="score"),
-                alt.Tooltip("lo:Q", format=".2f", title="IC95 de"),
-                alt.Tooltip("hi:Q", format=".2f", title="IC95 até"),
+                alt.Tooltip("score:Q", format=".1f", title="score"),
+                alt.Tooltip("lo:Q", format=".1f", title="IC95 de"),
+                alt.Tooltip("hi:Q", format=".1f", title="IC95 até"),
             ],
         )
     )
     st.altair_chart((fundo + barra + marca).properties(height=95), use_container_width=True)
     st.caption(
-        "Escala logarítmica. Ponto: score. Barra: intervalo de 95% por bootstrap de setores da POF "
+        "Ponto: score. Barra: intervalo de 95% por bootstrap de setores da POF "
         f"({inc.get('metodo', '').split(';')[-1].strip()}). O intervalo mede só a variação da "
         "amostra; não cobre a mudança de hábito desde 2017-18."
     )
@@ -281,7 +288,7 @@ with esq:
     bm_ic = bm.get("occasion_score_ic95")
     st.info(
         f"Melhor momento da semana para este perfil: **{bm['dia']}, "
-        f"{R.TURNOS[bm['turno']].split(' (')[0].lower()}**, score {bm['occasion_score']:.2f}"
+        f"{R.TURNOS[bm['turno']].split(' (')[0].lower()}**, score {num(bm['occasion_score'])}"
         + (f" (IC95 {num(bm_ic[0])} a {num(bm_ic[1])})" if bm_ic else "")
         + f", faixa {R.FAIXAS[bm['classification']].lower()}."
     )
@@ -307,9 +314,10 @@ with dir_:
         .properties(height=150),
         use_container_width=True,
     )
+    fatores["razao_texto"] = fatores["razao_chances"].map(lambda x: f"×{x:.2f}".replace(".", ","))
     st.dataframe(
-        fatores[["fator", "razao_chances", "direcao"]].rename(
-            columns={"razao_chances": "razão de chances", "direcao": "efeito"}
+        fatores[["fator", "razao_texto", "direcao"]].rename(
+            columns={"razao_texto": "razão de chances", "direcao": "efeito"}
         ),
         hide_index=True,
         use_container_width=True,
@@ -337,7 +345,10 @@ def semana(base: tuple) -> pd.DataFrame:
                     "ic95_ate": ic_[1],
                 }
             )
-    return pd.DataFrame(linhas)
+    grade = pd.DataFrame(linhas)
+    # Rótulo inteiro sem arredondar para cima: 89,6 (faixa média) não vira "90".
+    grade["rotulo"] = grade["score"] // 1
+    return grade
 
 
 try:
@@ -356,13 +367,13 @@ st.altair_chart(
         tooltip=[
             "dia",
             "turno",
-            alt.Tooltip("score:Q", format=".2f"),
-            alt.Tooltip("ic95_de:Q", format=".2f", title="IC95 de"),
-            alt.Tooltip("ic95_ate:Q", format=".2f", title="IC95 até"),
+            alt.Tooltip("score:Q", format=".1f"),
+            alt.Tooltip("ic95_de:Q", format=".1f", title="IC95 de"),
+            alt.Tooltip("ic95_ate:Q", format=".1f", title="IC95 até"),
         ],
     )
     + base.mark_text(fontSize=13).encode(
-        text=alt.Text("score:Q", format=".2f"),
+        text=alt.Text("rotulo:Q", format=".0f"),
         color=alt.condition(
             alt.datum.score > grade["score"].max() / 2, alt.value("white"), alt.value("black")
         ),

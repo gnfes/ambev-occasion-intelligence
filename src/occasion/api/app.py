@@ -115,10 +115,12 @@ class MelhorMomento(BaseModel):
     dia_semana: int
     dia: str
     turno: str
-    occasion_score: float
+    occasion_score: float = Field(description="percentil 0 a 100 da probabilidade em 2017-18")
     occasion_score_ic95: list[float] | None = Field(
         description="IC95 do score (bootstrap por setor); vazio sem as réplicas"
     )
+    probabilidade_pct: float = Field(description="probabilidade calibrada da ocasião, em %")
+    probabilidade_ic95: list[float] | None = Field(description="IC95 da probabilidade, em %")
     classification: Literal["alta", "media", "baixa"]
     prob_faixa: dict[Literal["alta", "media", "baixa"], float] | None = Field(
         description="fração das réplicas em cada faixa no melhor momento"
@@ -149,7 +151,10 @@ class Suporte(BaseModel):
 class Incerteza(BaseModel):
     disponivel: bool
     occasion_score_ic95: list[float] | None = Field(
-        description="IC95 do score em 0 a 100: só a variação da amostra da POF"
+        description="IC95 do score (percentil 0 a 100): só a variação da amostra da POF"
+    )
+    probabilidade_ic95: list[float] | None = Field(
+        description="IC95 da probabilidade calibrada, em %"
     )
     prob_faixa: dict[Literal["alta", "media", "baixa"], float] | None = Field(
         description="fração das réplicas do bootstrap em cada faixa"
@@ -183,7 +188,14 @@ class PosicaoClasse(BaseModel):
 
 
 class Recomendacao(BaseModel):
-    occasion_score: float = Field(description="probabilidade calibrada da ocasião × 100 (0 a 100)")
+    occasion_score: float = Field(
+        description="percentil (0 a 100) da probabilidade calibrada entre as pessoas-turno de "
+        "2017-18: 90 ou mais = faixa alta"
+    )
+    occasion_probability_pct: float = Field(
+        description="probabilidade calibrada de pizza com refrigerante no turno, em % "
+        "(média da população: 0,33%)"
+    )
     classification: Literal["alta", "media", "baixa"] = Field(
         description="faixa: alta = 10% maiores da população de 2017-18; média = 10% a 30%"
     )

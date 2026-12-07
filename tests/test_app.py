@@ -67,7 +67,7 @@ def test_simulador_mostra_o_score_da_api(api):
             "renda_sm": 5.0,
         },
     ).json()["occasion_score"]
-    assert score == f"{esperado:.2f} / 100"
+    assert score == f"{esperado:.1f}".replace(".", ",") + " / 100"
 
 
 def test_api_fora_do_ar_mostra_erro_e_para(monkeypatch):

@@ -182,6 +182,8 @@ class Recomendacao:
     rule: int
     best_moment: dict
     association: dict = field(default_factory=dict)
+    # Probabilidade calibrada da ocasião no turno, em % (o score é o percentil dela).
+    occasion_probability_pct: float | None = None
     activation_plan: dict | None = None
     class_position: dict = field(default_factory=dict)
     uncertainty: dict = field(default_factory=dict)
@@ -229,8 +231,10 @@ def melhor_momento(
         "dia_semana": grade[i].dia_semana,
         "dia": DIAS[grade[i].dia_semana],
         "turno": grade[i].turno,
-        "occasion_score": round(100 * float(score[i]), 3),
-        "occasion_score_ic95": ic["ic95"] if ic else None,
+        "occasion_score": escala(modelo, score[i]),
+        "occasion_score_ic95": escala_ic(modelo, ic["ic95"]) if ic else None,
+        "probabilidade_pct": round(100 * float(score[i]), 3),
+        "probabilidade_ic95": ic["ic95"] if ic else None,
         "classification": faixa,
         "prob_faixa": ic["prob_faixa"] if ic else None,
         "faixa_estavel": len(set(ic["faixas_ic95"])) == 1 if ic else None,
@@ -247,7 +251,8 @@ def noite_de_semana(modelo: final.OccasionScore, contexto: Contexto) -> dict:
     return {
         "dia_semana": grade[i].dia_semana,
         "dia": DIAS[grade[i].dia_semana],
-        "occasion_score": round(100 * float(score[i]), 3),
+        "occasion_score": escala(modelo, score[i]),
+        "probabilidade_pct": round(100 * float(score[i]), 3),
         "classification": str(modelo.faixa(score[[i]])[0]),
     }
 
@@ -271,9 +276,35 @@ NOMES_FAIXA = {"alta": "alta", "media": "média", "baixa": "baixa"}
 SEXO_TEXTO = {str(v): k for k, v in SEXOS.items()}
 
 
+TURNO_TEXTO = {"manha": "manhã", "almoco": "almoço", "tarde": "tarde", "noite": "noite"}
+
+
+def escala(modelo: final.OccasionScore, prob: float) -> float:
+    """Occasion Score exibido: percentil 0 a 100 da probabilidade em 2017-18.
+
+    Arredondado a uma casa sem cruzar os cortes 70 e 90: a faixa vem da probabilidade, e um
+    percentil de 89,97 na faixa média não pode aparecer como 90,0.
+    """
+    pct = float(modelo.percentil(float(prob)))
+    faixa = str(modelo.faixa(np.array([float(prob)]))[0])
+    teto = {"baixa": 69.9, "media": 89.9, "alta": 100.0}[faixa]
+    piso = {"baixa": 0.0, "media": 70.0, "alta": 90.0}[faixa]
+    return min(max(round(pct, 1), piso), teto)
+
+
+def escala_ic(modelo: final.OccasionScore, ic_pct: list[float]) -> list[float]:
+    """IC95 da probabilidade (em %) levado para a escala do percentil."""
+    return [escala(modelo, x / 100) for x in ic_pct]
+
+
 def _num(x: float) -> str:
-    """Score com casas suficientes para não virar 0,00 na faixa baixa."""
-    return f"{x:.2f}" if x >= 0.1 else f"{x:.2g}"
+    """Score (percentil) com uma casa e vírgula."""
+    return f"{x:.1f}".replace(".", ",")
+
+
+def _prob(x: float) -> str:
+    """Probabilidade em % com casas suficientes para não virar 0,00, com vírgula."""
+    return (f"{x:.2f}" if x >= 0.1 else f"{x:.2g}").replace(".", ",")
 
 
 def _valor_texto(feature: str, valor: str) -> str:
@@ -296,6 +327,7 @@ def avaliar_incerteza(
         return {
             "disponivel": False,
             "occasion_score_ic95": None,
+            "probabilidade_ic95": None,
             "prob_faixa": None,
             "faixa_estavel": None,
             "poucos_dados": None,
@@ -314,7 +346,7 @@ def avaliar_incerteza(
                 f"Poucos dados para {rotulo} = {_valor_texto(e['feature'], e['valor'])}: "
                 f"{e['ocasioes']} ocasiões nas duas edições."
             )
-    lo, hi = ic["ic95"]
+    lo, hi = escala_ic(modelo, ic["ic95"])
     f_lo, f_hi = ic["faixas_ic95"]
     estavel = f_lo == f_hi
     if not estavel:
@@ -326,7 +358,8 @@ def avaliar_incerteza(
     meta = incerteza.metadata
     return {
         "disponivel": True,
-        "occasion_score_ic95": ic["ic95"],
+        "occasion_score_ic95": [lo, hi],
+        "probabilidade_ic95": ic["ic95"],
         "prob_faixa": ic["prob_faixa"],
         "faixa_estavel": estavel,
         "poucos_dados": poucos,
@@ -352,7 +385,8 @@ def _mensagens(dia_semana: int, categoria: Categoria) -> list[str]:
 
 def _texto_fatores(fatores: list[dict]) -> str:
     partes = [
-        f"{f['rotulo']} = {f['valor']} ({f['direcao']} a chance, ×{f['razao_chances']:.2f})"
+        f"{f['rotulo']} = {f['valor']} ({f['direcao']} a chance, "
+        f"×{f['razao_chances']:.2f})".replace(".", ",")
         for f in fatores
     ]
     return "; ".join(partes)
@@ -502,6 +536,8 @@ def decidir(
             f["valor"] = DIAS[contexto.dia_semana]
         elif f["feature"] == "sexo":
             f["valor"] = contexto.sexo
+        elif f["feature"] == "turno":
+            f["valor"] = TURNO_TEXTO[contexto.turno]
     melhor = melhor_momento(modelo, contexto, incerteza)
     incerto = avaliar_incerteza(modelo, incerteza, linha, contexto.classe, faixa)
     tabela = _associacao_padrao() if tabela_associacao is None else tabela_associacao
@@ -551,11 +587,16 @@ def decidir(
     )
     canal = plano_ativacao["canal"]["valor"] if plano_ativacao else None
 
-    momento = f"{DIAS[contexto.dia_semana]}, {contexto.turno}"
+    momento = f"{DIAS[contexto.dia_semana]}, {TURNO_TEXTO[contexto.turno]}"
     ic = incerto["occasion_score_ic95"]
     texto_ic = f", IC95 {_num(ic[0])} a {_num(ic[1])}" if ic else ""
+    pct = escala(modelo, score)
+    media = modelo.metadata.get("taxa_media_2017_18")
+    texto_media = f"; a média da população é {_prob(100 * media)}%" if media else ""
     base = (
-        f"Occasion Score {100 * score:.2f} de 100{texto_ic} (faixa {faixa}) para {momento}. "
+        f"Occasion Score {_num(pct)} de 100{texto_ic} (faixa {NOMES_FAIXA[faixa]}) para "
+        f"{momento}: o contexto fica acima de {_num(pct)}% das pessoas-turno de 2017-18. "
+        f"Chance de pizza com refrigerante no turno: {_prob(100 * score)}%{texto_media}. "
         f"Fatores: {_texto_fatores(fatores)}."
     )
     if incerto["faixa_estavel"] is False:
@@ -591,11 +632,12 @@ def decidir(
             )
         ),
         5: f"O momento pedido é fraco, mas o mesmo perfil chega à faixa alta em "
-        f"{melhor['dia']}, {melhor['turno']} (score {melhor['occasion_score']:.2f}). Há afinidade "
+        f"{melhor['dia']}, {TURNO_TEXTO[melhor['turno']]} (score {_num(melhor['occasion_score'])}). "
+        "Há afinidade "
         "para criar frequência; que a ação gere consumo novo é hipótese (sem dado)."
         + (
             f" A ação vai para {nds['dia']} à noite, a melhor noite de segunda a quinta deste "
-            f"perfil (score {nds['occasion_score']:.2f}, faixa "
+            f"perfil (score {_num(nds['occasion_score'])}, faixa "
             f"{NOMES_FAIXA[nds['classification']]})."
             if nds
             else ""
@@ -618,7 +660,8 @@ def decidir(
     }
     mensagens = _mensagens(agir["dia_semana"], categoria)
     return Recomendacao(
-        occasion_score=round(100 * score, 3),
+        occasion_score=pct,
+        occasion_probability_pct=round(100 * score, 3),
         classification=faixa,
         top_factors=fatores,
         recommendation_category=categoria.value,

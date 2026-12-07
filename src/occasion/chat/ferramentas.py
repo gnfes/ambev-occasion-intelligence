@@ -1,4 +1,4 @@
-"""Ferramentas do chat: resumos do Decision Engine, do Mapa e do Trend Radar.
+"""Ferramentas do chat: resumos do Decision Engine, do modelo, do Mapa e do Trend Radar.
 
 São as mesmas fontes de `/predict`, `/mapa` e `/radar`, reduzidas ao que uma resposta
 precisa. Erro de entrada volta como `{"erro": ...}` em vez de exceção, para o modelo de
@@ -12,6 +12,34 @@ from dataclasses import dataclass
 from occasion.decisao import engine
 from occasion.modelagem import final
 from occasion.modelagem import incerteza as inc
+
+REPO = "https://github.com/gnfes/ambev-occasion-intelligence/blob/main"
+
+# Resultados dos experimentos que não ficam no metadata do modelo, copiados dos relatórios
+# versionados (a fonte de cada bloco vai junto na resposta).
+CANDIDATOS = {
+    "regra": "maior PR-AUC na metade de seleção dos setores de 2017-18; se a diferença para um "
+    "candidato mais simples tem IC95 com zero, fica o mais simples. A outra metade só mede.",
+    "pr_auc_avaliacao": {
+        "logistica (escolhida)": 0.0274,
+        "logistica + turno x dia": 0.0279,
+        "lightgbm regularizado": 0.0266,
+        "automl (flaml, lgbm)": 0.0231,
+        "random forest": 0.0211,
+    },
+    "fonte": f"{REPO}/docs/relatorios/candidatos_occasion_score.md",
+}
+IMPORTANCIA = {
+    "metodo": "queda da PR-AUC ao embaralhar a feature (permutation importance)",
+    "queda_pct": {
+        "turno": 80,
+        "dia_semana": 29,
+        "renda": 19,
+        "faixa_idade": 13,
+        "regiao": 5,
+    },
+    "fonte": f"{REPO}/docs/relatorios/avaliacao_occasion_score.md",
+}
 
 UF_REGIAO = {
     **dict.fromkeys(["AC", "AM", "AP", "PA", "RO", "RR", "TO"], "Norte"),
@@ -72,6 +100,7 @@ class Ferramentas:
             },
             "occasion_score": r["occasion_score"],
             "occasion_score_ic95": r["uncertainty"].get("occasion_score_ic95"),
+            "probabilidade_pct": r["occasion_probability_pct"],
             "faixa": r["classification"],
             "faixa_estavel": r["uncertainty"].get("faixa_estavel"),
             "avisos_incerteza": r["uncertainty"].get("avisos"),
@@ -115,6 +144,33 @@ class Ferramentas:
                 for p in pontos[:limite]
             ],
             "fonte": "Mapa de Oportunidade (POF 2017-18, Censo 2022, CNPJ e OpenStreetMap)",
+        }
+
+    def metricas_modelo(self) -> dict:
+        """Como o modelo foi escolhido e validado, com as métricas contra o baseline."""
+        meta = self.modelo.metadata
+        val = meta.get("validacao_temporal") or {}
+        return {
+            "modelo": meta.get("algoritmo"),
+            "versao": meta.get("versao"),
+            "alvo": meta.get("alvo"),
+            "unidade": meta.get("unidade"),
+            "features": meta.get("features"),
+            "treino_servido": meta.get("treino"),
+            "escala_do_score": "percentil 0 a 100 da probabilidade calibrada entre as "
+            "pessoas-turno de 2017-18; faixa alta = 90 ou mais (10% maiores), média = 70 a 90",
+            "taxa_media_2017_18_pct": round(100 * meta.get("taxa_media_2017_18", 0), 3),
+            "validacao_temporal": {
+                "treino": val.get("treino"),
+                "teste": val.get("teste"),
+                "modelo": val.get("modelo"),
+                "baseline_dia_x_turno": val.get("baseline"),
+                "nota": "métrica principal PR-AUC (a ocasião ocorre em 0,33% dos turnos); "
+                + (val.get("nota") or ""),
+            },
+            "candidatos": CANDIDATOS,
+            "importancia": IMPORTANCIA,
+            "fonte": f"{REPO}/README.md#resultados",
         }
 
     def trend_radar(self, sigla: str | None = None) -> dict:

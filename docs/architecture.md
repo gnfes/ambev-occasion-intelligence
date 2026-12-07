@@ -190,6 +190,7 @@ Registro curto das decisões que moldam o sistema (contexto, decisão e consequ�
 | Validação temporal 2008-09 → 2017-18 | A pergunta é se o padrão aprendido vale no futuro | A métrica reportada é fora do tempo; o modelo servido é reajustado nas duas edições |
 | Logística em vez de LightGBM | Empate fora do tempo, com IC95 da diferença cruzando zero | Explicação exata (SHAP linear) e modelo aditivo: o melhor dia e turno é o mesmo para todo perfil, e a variação por contexto fica no Engine |
 | Correção por grupo no logit | O score errava o nível do Nordeste, do Centro-Oeste e da área rural fora da amostra | Offsets só nos grupos em que a correção melhora a calibração em setores que ela não viu |
+| Score em percentil (0 a 100) | A probabilidade média é 0,33%, e a faixa alta aparecia como "7 de 100" | Transformação monotônica da probabilidade calibrada: ordem, faixas (90 e 70) e regras iguais; a probabilidade segue na saída |
 | Engine por regras, não por modelo | Não há histórico de ações e resultados para aprender o efeito de uma ativação | Recomendação auditável, com motivo e fonte; nenhum efeito causal afirmado |
 | Associação do Guaraná por segmento | A seção 7 do case pede variação por contexto, e o modelo não distingue a marca | Lacuna (Norte, Nordeste, capitais) e baixa presença (Sul, classe B) decidem entre conversão e awareness |
 | Intervalo por bootstrap de todo o pipeline | Com 811 ocasiões, a incerteza é grande e precisa aparecer | IC95 e aviso de faixa incerta em cada resposta, sem mudar a regra |
@@ -206,6 +207,7 @@ Registro curto das decisões que moldam o sistema (contexto, decisão e consequ�
 | `data/processed/` | Consumo harmonizado, tabela de modelagem e relatórios gerados | não |
 | `models/occasion_score_v1.1.0.joblib`, `.json` | Modelo servido e metadados | sim |
 | `models/occasion_score_v1.1.0_incerteza.npz` | Réplicas do bootstrap para o IC95 | sim |
+| `models/occasion_score_v1.1.0_percentis.json` | Referência do percentil: o Occasion Score exibido é a posição da probabilidade entre as pessoas-turno de 2017-18 | sim |
 | `models/occasion_score_v1.0.0.*` | Versão anterior, sem a correção por grupo | sim |
 | `data/referencia/associacao_guarana.json` | Guaraná por segmento, horário de início e consumo em casa | sim |
 | `data/referencia/perfis_criadores.json` | Perfis de criador com fontes | sim |

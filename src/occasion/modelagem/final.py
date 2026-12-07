@@ -28,6 +28,15 @@ da amostra em 2017-18 tem IC95 que exclui 1, mais um termo global. Os
 offsets são estimados nas mesmas previsões fora da amostra do Platt. Na
 explicação, o offset do grupo entra na contribuição da feature dele.
 
+Escala do Occasion Score (07/12): a probabilidade calibrada da ocasião é
+pequena (0,33% dos turnos em média), e um contexto da faixa alta aparecia
+como "7 de 100". O score exibido passou a ser o percentil (0 a 100) dessa
+probabilidade entre as pessoas-turno de 2017-18, ponderado como as faixas:
+alta = 90 ou mais, média = 70 a 90. A probabilidade calibrada continua na
+saída, e o percentil é só uma transformação monotônica dela (a ordem, as
+faixas e as regras não mudam). A referência fica em `score_ref` ou, para o
+modelo v1.1.0, no arquivo `*_percentis.json` ao lado do modelo.
+
     uv run python -m occasion.modelagem.final
 """
 
@@ -35,6 +44,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import sys
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -52,6 +62,8 @@ from occasion.paths import RAIZ
 VERSAO = "1.1.0"
 MODELOS_DIR = RAIZ / "models"
 ARQUIVO_MODELO = MODELOS_DIR / f"occasion_score_v{VERSAO}.joblib"
+# Pontos da referência do percentil (passo de 0,1 ponto).
+N_PERCENTIS = 1001
 
 # Faixas do score pela posição no peso da população de 2017-18 (pessoa-turno,
 # cada dia da semana 1/7): alta = 10% maiores, média = os 20% seguintes.
@@ -120,6 +132,8 @@ class OccasionScore:
     media_offsets: dict = field(default_factory=dict)
     # Score de 2017-18 por classe de renda, em percentis 0..100 (posição na classe).
     score_classe_ref: dict = field(default_factory=dict)
+    # Probabilidade em cada percentil 0..100 de 2017-18 (escala do score exibido).
+    score_ref: np.ndarray | None = None
 
     # ------------------------------------------------------------ previsão
 
@@ -170,6 +184,13 @@ class OccasionScore:
             if ref is not None and len(ref):
                 saida[i] = np.interp(s, ref, np.linspace(0, 100, len(ref)))
         return saida
+
+    def percentil(self, prob: float | np.ndarray) -> np.ndarray:
+        """Occasion Score exibido: percentil (0 a 100) da probabilidade em 2017-18."""
+        ref = getattr(self, "score_ref", None)
+        if ref is None or not len(ref):
+            raise ValueError("modelo sem referência de percentil (score_ref)")
+        return np.interp(prob, ref, np.linspace(0, 100, len(ref)))
 
     def renda_pct(self, renda_sm: float | np.ndarray) -> np.ndarray:
         """Percentil de renda (0 a 100) da renda mensal do domicílio em salários mínimos."""
@@ -244,6 +265,8 @@ class OccasionScore:
         caminho.with_suffix(".json").write_text(
             json.dumps(self.metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        if self.score_ref is not None:
+            _escrever_percentis(self, self.score_ref, arquivo_percentis(caminho))
         return caminho
 
 
@@ -255,8 +278,60 @@ def _valor_legivel(v: object) -> object:
     return str(v) if not isinstance(v, int | str) else v
 
 
+def arquivo_percentis(caminho: Path = ARQUIVO_MODELO) -> Path:
+    return caminho.with_name(f"{caminho.stem}_percentis.json")
+
+
 def carregar(caminho: Path = ARQUIVO_MODELO) -> OccasionScore:
-    return joblib.load(caminho)
+    modelo = joblib.load(caminho)
+    if getattr(modelo, "score_ref", None) is None and arquivo_percentis(caminho).exists():
+        dados = json.loads(arquivo_percentis(caminho).read_text(encoding="utf-8"))
+        modelo.score_ref = np.asarray(dados["probabilidade"], dtype=float)
+    if getattr(modelo, "score_ref", None) is None:
+        raise ValueError(
+            f"{caminho.name} não tem a referência do percentil do Occasion Score: rode "
+            "`uv run python -m occasion.modelagem.final --percentis` para gravá-la"
+        )
+    return modelo
+
+
+def ref_nacional(score: np.ndarray, w: np.ndarray, n: int = N_PERCENTIS) -> np.ndarray:
+    """Probabilidade em cada percentil 0..100 (ponderado) da população de referência."""
+    ordem = np.argsort(score)
+    s, ww = score[ordem], w[ordem]
+    acum = (np.cumsum(ww) - ww / 2) / ww.sum()
+    return np.interp(np.linspace(0, 1, n), acum, s)
+
+
+def gravar_percentis(caminho: Path = ARQUIVO_MODELO) -> Path:
+    """Grava a referência do percentil de um modelo já treinado (lê a POF 2017-18).
+
+    Usa as mesmas linhas e pesos de `treinar` (2017-18 de `logit_oof`).
+    """
+    modelo = joblib.load(caminho)
+    antiga = t.preparar(t.carregar("2008_2009"))
+    recente = t.preparar(t.carregar("2017_2018"))
+    rec = _juntar(antiga, recente)
+    rec = rec[(rec["edicao"] == recente["edicao"].iloc[0]).to_numpy()].reset_index(drop=True)
+    ref = ref_nacional(modelo.prever(rec), rec["peso_metrica"].to_numpy())
+    return _escrever_percentis(modelo, ref, arquivo_percentis(caminho))
+
+
+def _escrever_percentis(modelo: OccasionScore, ref: np.ndarray, destino: Path) -> Path:
+    destino.write_text(
+        json.dumps(
+            {
+                "modelo": modelo.metadata.get("versao"),
+                "populacao": "pessoas-turno da POF 2017-18, cada dia da semana com 1/7 do peso",
+                "uso": "Occasion Score = percentil da probabilidade calibrada nesta referência",
+                "probabilidade": [float(f"{x:.6g}") for x in ref],
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return destino
 
 
 def _platt(logit_bruto: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[float, float]:
@@ -334,6 +409,7 @@ def treinar(
     }
     score = os_.prever(rec)
     os_.score_classe_ref = _ref_por_classe(score, w, classe(rec["renda_sm"]).astype("string"))
+    os_.score_ref = ref_nacional(score, w)
     os_.corte_alta = _corte_topo(score, w, TOPO_ALTA)
     os_.corte_media = _corte_topo(score, w, TOPO_MEDIA)
     ref = rec[["renda_sm", "renda_pct"]].dropna().drop_duplicates("renda_sm")
@@ -412,6 +488,9 @@ def main() -> None:
     # Importa pelo nome do pacote: rodando com `-m`, este arquivo é `__main__`
     # e o pickle gravaria a classe como `__main__.OccasionScore`.
     modulo = importlib.import_module("occasion.modelagem.final")
+    if "--percentis" in sys.argv:  # só a referência do percentil do modelo servido
+        print(modulo.gravar_percentis())
+        return
     print(modulo.rodar())
 
 
