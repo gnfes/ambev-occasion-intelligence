@@ -2,6 +2,8 @@
 # Sobe a API (porta 8000, ou PORTA_API) e o app Streamlit (porta 8501). Ctrl+C encerra os dois.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Variáveis do .env (ex.: GEMINI_API_KEY do chat), se o arquivo existir.
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
 PORTA="${PORTA_API:-8000}"
 uv run uvicorn occasion.api.app:app --port "$PORTA" &
 API=$!
