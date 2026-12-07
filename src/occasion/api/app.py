@@ -9,6 +9,9 @@ contrato do case (seção 8 do brief): `occasion_score`, `classification`,
 
     uv run uvicorn occasion.api.app:app --reload
 
+O chat (`POST /chat`) usa o Gemini se `GEMINI_API_KEY` estiver definida no servidor;
+sem ela, responde no modo local, com os mesmos números.
+
 Documentação interativa em http://localhost:8000/docs. O modelo é lido uma
 vez, na subida, de `OCCASION_MODEL_PATH` (padrão: o modelo versionado em
 `models/`).
@@ -27,6 +30,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from occasion.chat import gemini, local
+from occasion.chat.ferramentas import Ferramentas
 from occasion.decisao import engine, fontes
 from occasion.mapa.oportunidade import ARQUIVO_PONTOS_REFERENCIA
 from occasion.modelagem import final
@@ -110,10 +115,12 @@ class MelhorMomento(BaseModel):
     dia_semana: int
     dia: str
     turno: str
-    occasion_score: float
+    occasion_score: float = Field(description="percentil 0 a 100 da probabilidade em 2017-18")
     occasion_score_ic95: list[float] | None = Field(
         description="IC95 do score (bootstrap por setor); vazio sem as réplicas"
     )
+    probabilidade_pct: float = Field(description="probabilidade calibrada da ocasião, em %")
+    probabilidade_ic95: list[float] | None = Field(description="IC95 da probabilidade, em %")
     classification: Literal["alta", "media", "baixa"]
     prob_faixa: dict[Literal["alta", "media", "baixa"], float] | None = Field(
         description="fração das réplicas em cada faixa no melhor momento"
@@ -144,7 +151,10 @@ class Suporte(BaseModel):
 class Incerteza(BaseModel):
     disponivel: bool
     occasion_score_ic95: list[float] | None = Field(
-        description="IC95 do score em 0 a 100: só a variação da amostra da POF"
+        description="IC95 do score (percentil 0 a 100): só a variação da amostra da POF"
+    )
+    probabilidade_ic95: list[float] | None = Field(
+        description="IC95 da probabilidade calibrada, em %"
     )
     prob_faixa: dict[Literal["alta", "media", "baixa"], float] | None = Field(
         description="fração das réplicas do bootstrap em cada faixa"
@@ -178,7 +188,14 @@ class PosicaoClasse(BaseModel):
 
 
 class Recomendacao(BaseModel):
-    occasion_score: float = Field(description="probabilidade calibrada da ocasião × 100 (0 a 100)")
+    occasion_score: float = Field(
+        description="percentil (0 a 100) da probabilidade calibrada entre as pessoas-turno de "
+        "2017-18: 90 ou mais = faixa alta"
+    )
+    occasion_probability_pct: float = Field(
+        description="probabilidade calibrada de pizza com refrigerante no turno, em % "
+        "(média da população: 0,33%)"
+    )
     classification: Literal["alta", "media", "baixa"] = Field(
         description="faixa: alta = 10% maiores da população de 2017-18; média = 10% a 30%"
     )
@@ -365,3 +382,83 @@ def radar_uf(sigla: str, request: Request) -> dict:
         # Semana sem um dos termos vira None (o JSON não aceita NaN).
         serie = tabela.astype(object).where(pd.notna(tabela), None).to_dict("records")
     return {"alerta": alerta, "serie": serie}
+
+
+class MensagemChat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    papel: Literal["usuario", "assistente"]
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class EntradaChat(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {"mensagens": [{"papel": "usuario", "texto": "Sexta ou domingo no Nordeste?"}]}
+            ]
+        },
+    )
+
+    mensagens: Annotated[list[MensagemChat], Field(min_length=1, max_length=40)] = Field(
+        description="conversa em ordem; a última mensagem é a pergunta do usuário"
+    )
+
+
+class RespostaChat(BaseModel):
+    resposta: str = Field(description="texto em Markdown")
+    modo: Literal["gemini", "local"]
+    modelo: str | None = Field(description="modelo do Gemini usado; vazio no modo local")
+    ferramentas: list[str] = Field(description="ferramentas do engine chamadas para responder")
+    aviso: str | None = Field(description="por que a resposta veio no modo local, se for o caso")
+
+
+def _ferramentas(request: Request) -> Ferramentas:
+    s = request.app.state
+    return Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar)
+
+
+@app.get("/chat/status")
+def chat_status() -> dict:
+    """Modo do chat neste servidor (sem expor a chave)."""
+    if gemini.chave():
+        return {"modo": "gemini", "modelo": gemini.modelo()}
+    return {"modo": "local", "modelo": None}
+
+
+@app.post("/chat", response_model=RespostaChat)
+def chat(entrada: EntradaChat, request: Request) -> dict:
+    """Pergunta em português respondida com o engine, o Mapa e o Radar.
+
+    Com `GEMINI_API_KEY`, o Gemini interpreta a pergunta e chama as ferramentas; sem chave,
+    ou se o Gemini falhar, o modo local responde por palavras-chave. Os números vêm sempre
+    das mesmas ferramentas.
+    """
+    mensagens = [m.model_dump() for m in entrada.mensagens]
+    if mensagens[-1]["papel"] != "usuario":
+        raise HTTPException(status_code=422, detail="a última mensagem deve ser do usuário")
+    ferramentas = _ferramentas(request)
+    aviso = None
+    if gemini.chave():
+        try:
+            texto, usadas, nome = gemini.responder(mensagens, ferramentas)
+            return {
+                "resposta": texto,
+                "modo": "gemini",
+                "modelo": nome,
+                "ferramentas": usadas,
+                "aviso": None,
+            }
+        except Exception as erro:  # noqa: BLE001 (rede, chave, cota ou modelo: segue no modo local)
+            aviso = f"Gemini indisponível ({erro.__class__.__name__}: {str(erro)[:200]}); respondi no modo local."
+    else:
+        aviso = "Sem GEMINI_API_KEY no servidor: respondi no modo local."
+    texto, usadas = local.responder(mensagens[-1]["texto"], ferramentas)
+    return {
+        "resposta": texto,
+        "modo": "local",
+        "modelo": None,
+        "ferramentas": usadas,
+        "aviso": aviso,
+    }

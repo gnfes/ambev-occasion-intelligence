@@ -6,7 +6,7 @@ Model sheet in the *model cards* format (Mitchell et al., 2019). The data is des
 
 ## Details
 
-- **What it is**: calibrated probability, from 0 to 100, that a person eats pizza with soda in a meal period (morning, lunch, afternoon or night), given the moment, the place and the profile.
+- **What it is**: the model estimates the calibrated probability that a person eats pizza with soda in a meal period (morning, lunch, afternoon or night), given the moment, the place and the profile. The displayed Occasion Score is the percentile of that probability, from 0 to 100, among POF 2017-18 person-periods (same weighting as the bands): 99 means above 99% of them. The mean probability is 0.33%, and a Saturday-night context reaches 7 to 8%, which looked low on a 0-to-100 scale. The transform is monotonic: ranking, bands and rules do not change. The probability stays in the output (`occasion_probability_pct`), and the reference lives in `models/occasion_score_v1.1.0_percentis.json`.
 - **Target**: pizza and soda, generic or branded, within 1 hour of each other in the same period, as declared in the POF food diary. It is real consumption, not a proxy.
 - **Version**: 1.1.0, trained on 26/11/2026 on 607,684 person-periods with 1,479 occasions (POF 2008-09 and 2017-18). Files: `models/occasion_score_v1.1.0.joblib` and `.json`.
 - **Architecture**:
@@ -14,7 +14,7 @@ Model sheet in the *model cards* format (Mitchell et al., 2019). The data is des
   - Platt calibration on out-of-sample 2017-18 predictions (halves of census tracts);
   - per-group correction: a calibrated-logit offset for the Northeast (+0.48), Center-West (−0.31) and rural areas (−0.60).
 - **Features** (7): meal period, weekday, region, area type (state capital, metropolitan region, urban interior, rural), age band, sex and household income percentile.
-- **Bands**: high (top 10% of scores in the 2017-18 population, from 1.02%), medium (10% to 30%, from 0.098%) and low (the rest).
+- **Bands**: high (top 10% of the 2017-18 population: score 90 or more, probability from 1.02%), medium (10% to 30%: score 70 to 90, from 0.098%) and low (the rest).
 - **Explanation**: linear SHAP, exact for the logistic model, on the calibrated logit. Feature contributions add up to the score's logit.
 - **Uncertainty**: 95% CI by census-tract bootstrap, 200 replicas that redo the whole pipeline (logistic, Platt and offsets).
 - **Code license**: none declared. POF and Census microdata are public (IBGE).
@@ -75,7 +75,8 @@ Temporal validation (train 2008-09, test 2017-18). Reproduced by `occasion.model
 - **Importance** (PR-AUC drop when shuffled): meal period 80%, weekday 29%, income 19%, age band 13%, region 5%.
 - **Bands**: the high band (10% of the population) holds 69% of occasions; medium (20%), 24%; low (70%), 7%.
 - **Per-group correction**: out of sample, the score got the level wrong for the Northeast (predicted ÷ observed 0.68), the Center-West (1.42) and rural areas (1.63). With the offsets, measured on tracts the correction did not see, the ratios become 0.99, 1.01 and 1.04. Recall in the top 10% rises from 70.1% to 71.7%, and PR-AUC ties.
-- **Uncertainty**: in 2017-18, the mean half-width of the 95% CI is 48% of the score in the high band, 62% in the medium band and 97% in the low band. The uncertain-band warning appears in 46% of high-band cases.
+- **Generalization by region**: trained on POF 2008-09 without each region and tested on 2017-18 only on it, the logistic model beats the baseline on PR-AUC in all five regions (CI above zero), and not seeing the region costs no PR-AUC. See [generalization by region](relatorios/generalizacao_regiao.md).
+- **Uncertainty**: in 2017-18, the mean half-width of the 95% CI is 48% of the probability in the high band, 62% in the medium band and 97% in the low band. The uncertain-band warning appears in 46% of high-band cases.
 
 Reports (Portuguese): [experiments](relatorios/experimentos_occasion_score.md), [candidates](relatorios/candidatos_occasion_score.md), [evaluation](relatorios/avaliacao_occasion_score.md), [group bias](relatorios/vies_por_grupo.md), [synthetic data](relatorios/dados_sinteticos.md).
 

@@ -72,7 +72,8 @@ flowchart TB
 | Association | Guaraná's share of soda in general and of pizza by segment, with 95% CI | pandas, NumPy |
 | Opportunity Map | 20–44 audience of municipalities with 100k+ inhabitants, scored by the model and crossed with pizzeria supply | pandas, geopandas (`mapa` group) |
 | Trend Radar | Weekly search trend by state, calendar and weather factors, alert | pandas, pytrends |
-| API | Pydantic input and output contract, `/predict`, `/model`, `/mapa`, `/radar` | FastAPI, Pydantic |
+| API | Pydantic input and output contract, `/predict`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
+| Chat | Questions in Portuguese answered with the engine, the Map and the Radar; Gemini with a key, local mode without | google-genai |
 | Decision Engine | Ordered rules, activation plan, sources and limitations | plain Python |
 | App | Simulator, Map, Radar and model page, always over HTTP | Streamlit, pydeck, Altair, httpx |
 
@@ -134,6 +135,7 @@ Package `occasion` (in `src/`):
   - `fontes`: the source and year of every number, and what the model does not know.
 - `mapa`: `censo` (audience by municipality), `cnpj` and `osm` (pizzeria supply), `score` (the model applied to the audience) and `oportunidade` (rules and ranking).
 - `radar`: `trends`, `clima` and `feriados` (collections), `radar` (trend, factors, validation and alert).
+- `chat`: `ferramentas` (summaries of the engine, the Map and the Radar), `local` (keyword interpreter) and `gemini` (Gemini calls the tools);
 - `api.app`: the FastAPI API.
 
 Outside the package:
@@ -170,7 +172,7 @@ Rules the code upholds that are not visible from a single file:
 
 ## Cross-cutting concerns
 
-- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). There are no API keys or secrets.
+- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). The only secret is the chat's `GEMINI_API_KEY` (plus optional `GEMINI_MODEL`, default `gemini-3.8-flash,gemini-3.5-flash-lite`, tentados em ordem): it lives in `.env` (outside git, template in `.env.example`), is read only by the API and is optional; without it the chat runs in local keyword mode with the same numbers.
 - **Sample weights**: every metric, rate and share uses the POF weight, with each weekday counting 1/7.
 - **Uncertainty**: census-tract bootstrap, the cluster of the POF sample, instead of independent rows.
 - **Reproducibility**: Python 3.14 pinned in `.python-version`, dependencies locked in `uv.lock`, fixed seeds, versioned external collections.
@@ -187,6 +189,7 @@ A short record of the decisions that shape the system (context, decision and con
 | Temporal validation 2008-09 → 2017-18 | The question is whether the learned pattern holds in the future | The reported metric is out-of-time; the served model is refit on both editions |
 | Logistic instead of LightGBM | Tie out of time, with the difference's 95% CI crossing zero | Exact explanation (linear SHAP) and an additive model: the best day and period is the same for every profile, and context variation lives in the Engine |
 | Per-group logit correction | The score got the level wrong for the Northeast, Center-West and rural areas out of sample | Offsets only for groups where the correction improves calibration on tracts it did not see |
+| Score as a percentile (0 to 100) | The mean probability is 0.33%, and the high band showed as "7 out of 100" | Monotonic transform of the calibrated probability: same ranking, bands (90 and 70) and rules; the probability stays in the output |
 | Rule-based Engine, not a model | There is no history of actions and outcomes to learn an activation's effect | Auditable recommendation, with reason and source; no causal effect claimed |
 | Guaraná association by segment | Section 7 of the case asks for variation by context, and the model does not distinguish the brand | Gap (North, Northeast, state capitals) and low presence (South, class B) decide between conversion and awareness |
 | Interval by bootstrapping the whole pipeline | With 811 occasions, uncertainty is large and must be visible | 95% CI and an uncertain-band warning in every response, without changing the rule |
@@ -202,6 +205,7 @@ A short record of the decisions that shape the system (context, decision and con
 | `data/processed/` | Harmonized consumption, modeling table and generated reports | no |
 | `models/occasion_score_v1.1.0.joblib`, `.json` | Served model and metadata | yes |
 | `models/occasion_score_v1.1.0_incerteza.npz` | Bootstrap replicas for the 95% CI | yes |
+| `models/occasion_score_v1.1.0_percentis.json` | Percentile reference: the displayed Occasion Score is the probability's position among 2017-18 person-periods | yes |
 | `models/occasion_score_v1.0.0.*` | Previous version, without the per-group correction | yes |
 | `data/referencia/associacao_guarana.json` | Guaraná by segment, start time and at-home consumption | yes |
 | `data/referencia/perfis_criadores.json` | Creator profiles with sources | yes |

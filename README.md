@@ -6,7 +6,7 @@ Sistema de dados que estima **quando, onde e para quem** a ocasião pizza com re
 
 O score vem de um modelo treinado nos microdados da POF/IBGE e validado fora do tempo. A recomendação vem de regras escritas, não de um segundo modelo, porque não há histórico de ações e resultados para aprender o efeito de uma ativação. A API expõe o contrato do case, e o app Streamlit só conversa com ela.
 
-- **Occasion Score**: probabilidade calibrada (0 a 100) de comer pizza com refrigerante num turno, com intervalo de 95% e explicação por fator.
+- **Occasion Score**: posição de 0 a 100 de um contexto entre todas as pessoas-turno da POF 2017-18, pela probabilidade calibrada de comer pizza com refrigerante no turno (90 ou mais = faixa alta). Vem com a probabilidade, intervalo de 95% e explicação por fator.
 - **Decision Engine**: sete regras em ordem que escolhem a categoria de ativação pelo score, pela associação do Guaraná no segmento e pelo canal, e um plano de ativação (para quem, onde, quando, canal, criador, mecânica e medição).
 - **Extras do case**: Mapa de Oportunidade (319 municípios priorizados) e Trend Radar (alerta semanal de buscas por UF).
 
@@ -84,6 +84,8 @@ uv sync
 ./app/rodar.sh
 ```
 
+Para o chat da página **Perguntar** responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); o `rodar.sh` lê o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
+
 O script sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
 
 ```bash
@@ -109,6 +111,7 @@ A resposta segue o contrato do case (`occasion_score`, `classification`, `top_fa
 | `GET /opcoes` | valores aceitos em cada campo da entrada |
 | `GET /mapa` | municípios do Mapa de Oportunidade |
 | `GET /radar`, `GET /radar/{UF}` | alertas do Trend Radar e a série semanal da UF |
+| `POST /chat`, `GET /chat/status` | chat em português sobre o engine, o Mapa e o Radar (Gemini com chave, modo local sem) |
 | `GET /health` | estado e versão do modelo |
 
 ### Pipeline completo (reproduz os números)
@@ -123,6 +126,7 @@ uv run python -m occasion.modelagem.final         # modelo servido (models/)
 uv run python -m occasion.modelagem.vies_grupos   # viés por grupo antes e depois da correção (lido pelo Mapa)
 uv run python -m occasion.modelagem.incerteza     # 200 réplicas do bootstrap para o IC95 (~10 min)
 uv run python -m occasion.modelagem.avaliacao     # importância, faixas, segmentos e erros
+uv run python -m occasion.modelagem.regioes       # cada região fora do treino (~2 min)
 uv run python -m occasion.decisao.associacao      # Guaraná por segmento (data/referencia/)
 uv run --group sintetico --group eda python -m occasion.modelagem.sintetico  # dados sintéticos (~40 min)
 ```
@@ -166,6 +170,7 @@ Ficha completa no [model card](docs/model.md).
 | Dados da Ambev ou de parceiros | Só dados públicos: POF, Censo, CNPJ, OSM, Trends | a Ambev não cede dados (LGPD) |
 | Baseline e um modelo mais forte | Baseline dia × turno; logística, LightGBM, Random Forest e AutoML como candidatos | a logística empatou com o LightGBM fora do tempo, e a regra de simplicidade escolhe a mais simples |
 | Validação temporal | Treino na POF 2008-09, teste na POF 2017-18 | as duas edições têm o mesmo diário alimentar, nove anos à parte |
+| Splits por região ou canal | Cada região fora do treino e testada nove anos depois; canal não | a POF não registra canal |
 | SHAP | SHAP linear exato da logística | com um modelo linear, a explicação é exata e não precisa de amostragem |
 | Google Trends como sinal | Testado como feature e mantido fora do score; usado no Trend Radar | empatou com a região na ablação e mede interesse, não consumo |
 | FastAPI e Streamlit | FastAPI e Streamlit, com o app só via HTTP | é a arquitetura em camadas do case |
@@ -199,7 +204,7 @@ Relatórios: [experimentos](docs/relatorios/experimentos_occasion_score.md) e [c
 
 ## Resultados
 
-Validação temporal (treino 2008-09, teste 2017-18). Reproduzido por `occasion.modelagem.final.metricas_temporais`.
+Validação temporal (treino 2008-09, teste 2017-18). Reproduzido por `occasion.modelagem.final.metricas_temporais`. É o resultado principal: PR-AUC de 0,0288 contra 0,0182 do baseline. As outras PR-AUC do README medem outra coisa: 0,0274 é a metade de avaliação usada para escolher entre candidatos, e 0,0312/0,0313 é a comparação antes e depois da correção por grupo, com o modelo treinado também em parte de 2017-18.
 
 | Métrica | Baseline (dia × turno) | Logística final |
 |---|---:|---:|
@@ -213,6 +218,20 @@ Validação temporal (treino 2008-09, teste 2017-18). Reproduzido por `occasion.
 - **Importância** (queda da PR-AUC ao embaralhar): turno 80%, dia da semana 29%, renda 19%, faixa de idade 13%, região 5%.
 - **Faixas**: a alta (10% da população) concentra 69% das ocasiões; a média (20%), 24%; a baixa (70%), 7%.
 - **Segmentos**: o modelo ganha do baseline em todos os dias da semana e regiões.
+
+### Generalização por região
+
+O brief pede também splits por região. Para cada região, a logística foi treinada na POF 2008-09 **sem** ela e avaliada na POF 2017-18 **só** nela (fora da região e fora do tempo). A POF não registra canal, então não há split por canal.
+
+| Região | PR-AUC sem a região | Baseline | Ganho (IC95) | Recall nos 10% maiores |
+|---|---:|---:|---|---:|
+| Norte | 0,0526 | 0,0085 | +0,044 (+0,004 a +0,129) | 71% (baseline 49%) |
+| Nordeste | 0,0303 | 0,0127 | +0,018 (+0,009 a +0,035) | 74% (57%) |
+| Sudeste | 0,0344 | 0,0220 | +0,013 (+0,002 a +0,053) | 70% (57%) |
+| Sul | 0,0486 | 0,0236 | +0,025 (+0,006 a +0,081) | 60% (50%) |
+| Centro-Oeste | 0,0289 | 0,0223 | +0,007 (+0,001 a +0,019) | 58% (56%) |
+
+O modelo ganha do baseline em PR-AUC nas cinco regiões sem tê-las visto, e não ver a região não custa PR-AUC (a diferença para o modelo treinado com ela tem IC95 com zero nas cinco). No recall nos 10% maiores, o ganho tem IC95 acima de zero em quatro; no Centro-Oeste, não. Relatório: [generalização por região](docs/relatorios/generalizacao_regiao.md).
 
 ### Correção por grupo
 
@@ -279,7 +298,7 @@ Toda recomendação com ativação sai com um plano ([`decisao/plano.py`](src/oc
 
 Cada resposta diz o quanto confiar no score, sem mudar a regra (a regra usa o score pontual):
 
-- **`uncertainty.occasion_score_ic95`**: intervalo de 95% por bootstrap de setores, 200 réplicas que refazem logística, Platt e offsets. Em 2017-18, a meia largura média é 48% do score na faixa alta, 62% na média e 97% na baixa.
+- **`uncertainty.occasion_score_ic95`** (na escala do score) e **`probabilidade_ic95`** (em %): intervalo de 95% por bootstrap de setores, 200 réplicas que refazem logística, Platt e offsets. Em 2017-18, a meia largura média é 48% da probabilidade na faixa alta, 62% na média e 97% na baixa.
 - **`uncertainty.faixa_estavel` e `prob_faixa`**: quando o IC95 cruza um corte de faixa, a resposta avisa "faixa incerta". Em 2017-18 o aviso aparece em 46% dos casos da faixa alta e 54% da média. É o tamanho real da incerteza com 811 ocasiões.
 - **`uncertainty.poucos_dados`**: valor de entrada com menos de 30 ocasiões reais nas duas edições. Hoje nenhum valor fica abaixo (o menor é a manhã, com 35).
 - **`sources`**: fonte, ano e link de cada número da justificativa.
@@ -341,6 +360,7 @@ src/occasion/modelagem/ tabela, candidatos, modelo final, incerteza e avaliaçã
 src/occasion/decisao/   Decision Engine, associação, plano, criadores e fontes
 src/occasion/mapa/      Mapa de Oportunidade
 src/occasion/radar/     Trend Radar
+src/occasion/chat/      chat Perguntar (ferramentas, modo local e Gemini)
 src/occasion/api/       API FastAPI
 tests/                  pytest (os marcados com `dados` usam os microdados)
 ```

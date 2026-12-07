@@ -39,11 +39,12 @@ def via_testclient(api, monkeypatch):
         cliente.radar,
         cliente.radar_uf,
         cliente.prever,
+        cliente.chat_status,
     ):
         f.clear()
 
 
-@pytest.mark.parametrize("pagina", ["simulador", "mapa", "radar", "modelo"])
+@pytest.mark.parametrize("pagina", ["simulador", "mapa", "radar", "modelo", "perguntar"])
 def test_pagina_roda_sem_erro(pagina):
     at = AppTest.from_file(str(APP / "paginas" / f"{pagina}.py"), default_timeout=60).run()
     assert not at.exception, at.exception
@@ -66,7 +67,7 @@ def test_simulador_mostra_o_score_da_api(api):
             "renda_sm": 5.0,
         },
     ).json()["occasion_score"]
-    assert score == f"{esperado:.2f} / 100"
+    assert score == f"{esperado:.1f}".replace(".", ",") + " / 100"
 
 
 def test_api_fora_do_ar_mostra_erro_e_para(monkeypatch):
@@ -82,3 +83,12 @@ def test_api_fora_do_ar_mostra_erro_e_para(monkeypatch):
 @pytest.mark.parametrize("renda", [0, 2, 2.1, 4, 9.5, 10, 15, 20, 20.5, 80])
 def test_classe_do_app_igual_a_do_engine(renda):
     assert rotulos.classe_de_renda(renda) == engine.classe_de_renda(renda)
+
+
+def test_perguntar_responde_no_modo_local(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    at = AppTest.from_file(str(APP / "paginas" / "perguntar.py"), default_timeout=60).run()
+    at.chat_input[0].set_value("Como está o radar de SP?").run()
+    assert not at.exception, at.exception
+    assert any("Trend Radar SP" in m.value for m in at.markdown)

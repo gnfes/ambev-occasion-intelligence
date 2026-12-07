@@ -6,7 +6,7 @@ A data system that estimates **when, where and for whom** the pizza-with-soda oc
 
 The score comes from a model trained on IBGE's POF microdata and validated out of time. The recommendation comes from written rules, not a second model, because there is no history of actions and outcomes from which to learn an activation's effect. The API exposes the case's contract, and the Streamlit app only talks to it.
 
-- **Occasion Score**: calibrated probability (0 to 100) of eating pizza with soda in a meal period, with a 95% interval and a per-factor explanation.
+- **Occasion Score**: the 0-to-100 position of a context among all POF 2017-18 person-periods, by its calibrated probability of pizza with soda in the meal period (90 or more = high band). It comes with the probability, a 95% interval and a per-factor explanation.
 - **Decision Engine**: seven ordered rules that pick the activation category from the score, Guaraná's association in the segment and the channel, plus an activation plan (who, where, when, channel, creator, mechanic and measurement).
 - **Case extras**: Opportunity Map (319 prioritized municipalities) and Trend Radar (weekly search alert by state).
 
@@ -123,6 +123,7 @@ uv run python -m occasion.modelagem.final         # served model (models/)
 uv run python -m occasion.modelagem.vies_grupos   # group bias before and after the correction (read by the Map)
 uv run python -m occasion.modelagem.incerteza     # 200 bootstrap replicas for the 95% CI (~10 min)
 uv run python -m occasion.modelagem.avaliacao     # importance, bands, segments and errors
+uv run python -m occasion.modelagem.regioes       # each region left out of training (~2 min)
 uv run python -m occasion.decisao.associacao      # Guaraná by segment (data/referencia/)
 uv run --group sintetico --group eda python -m occasion.modelagem.sintetico  # synthetic data (~40 min)
 ```
@@ -166,6 +167,7 @@ Full sheet in the [model card](docs/model.en.md).
 | Ambev or partner data | Public data only: POF, Census, CNPJ, OSM, Trends | Ambev does not share data (LGPD) |
 | A baseline and a stronger model | Day × period baseline; logistic, LightGBM, Random Forest and AutoML as candidates | the logistic tied with LightGBM out of time, and the simplicity rule picks the simpler one |
 | Temporal validation | Train on POF 2008-09, test on POF 2017-18 | both editions share the same food diary, nine years apart |
+| Splits by region or channel | Each region left out of training and tested nine years later; no channel | POF does not record channel |
 | SHAP | Exact linear SHAP of the logistic | with a linear model, the explanation is exact and needs no sampling |
 | Google Trends as a signal | Tested as a feature and kept out of the score; used in the Trend Radar | tied with region in the ablation and measures interest, not consumption |
 | FastAPI and Streamlit | FastAPI and Streamlit, with the app only over HTTP | it is the case's layered architecture |
@@ -199,7 +201,7 @@ Reports (Portuguese): [experiments](docs/relatorios/experimentos_occasion_score.
 
 ## Results
 
-Temporal validation (train 2008-09, test 2017-18). Reproduced by `occasion.modelagem.final.metricas_temporais`.
+Temporal validation (train 2008-09, test 2017-18). Reproduced by `occasion.modelagem.final.metricas_temporais`. This is the headline result: PR-AUC 0.0288 against 0.0182 for the baseline. The other PR-AUC values in this README measure something else: 0.0274 is the evaluation half used to choose among candidates, and 0.0312/0.0313 compares before and after the per-group correction, with the model also trained on part of 2017-18.
 
 | Metric | Baseline (day × period) | Final logistic |
 |---|---:|---:|
@@ -213,6 +215,20 @@ Temporal validation (train 2008-09, test 2017-18). Reproduced by `occasion.model
 - **Importance** (PR-AUC drop when shuffled): meal period 80%, weekday 29%, income 19%, age band 13%, region 5%.
 - **Bands**: the high band (10% of the population) holds 69% of occasions; medium (20%), 24%; low (70%), 7%.
 - **Segments**: the model beats the baseline on every weekday and in every region.
+
+### Generalization by region
+
+The brief also asks for splits by region. For each region, the logistic model was trained on POF 2008-09 **without** it and evaluated on POF 2017-18 **only** on it (out of region and out of time). POF does not record channel, so there is no channel split.
+
+| Region | PR-AUC without the region | Baseline | Gain (95% CI) | Recall in top 10% |
+|---|---:|---:|---|---:|
+| North | 0.0526 | 0.0085 | +0.044 (+0.004 to +0.129) | 71% (baseline 49%) |
+| Northeast | 0.0303 | 0.0127 | +0.018 (+0.009 to +0.035) | 74% (57%) |
+| Southeast | 0.0344 | 0.0220 | +0.013 (+0.002 to +0.053) | 70% (57%) |
+| South | 0.0486 | 0.0236 | +0.025 (+0.006 to +0.081) | 60% (50%) |
+| Center-West | 0.0289 | 0.0223 | +0.007 (+0.001 to +0.019) | 58% (56%) |
+
+The model beats the baseline on PR-AUC in all five regions without having seen them, and not seeing the region costs no PR-AUC (the difference to the model trained with it has a 95% CI containing zero in all five). On recall in the top 10%, the gain's CI is above zero in four regions; in the Center-West it is not. Report (Portuguese): [generalization by region](docs/relatorios/generalizacao_regiao.md).
 
 ### Per-group correction
 
@@ -279,7 +295,7 @@ Every recommendation with an activation comes with a plan ([`decisao/plano.py`](
 
 Each response says how much to trust the score, without changing the rule (the rule uses the point score):
 
-- **`uncertainty.occasion_score_ic95`**: 95% interval from a tract bootstrap, 200 replicas that redo the logistic, Platt and offsets. In 2017-18, the mean half-width is 48% of the score in the high band, 62% in the medium band and 97% in the low band.
+- **`uncertainty.occasion_score_ic95`** (on the score scale) and **`probabilidade_ic95`** (in %): 95% interval from a tract bootstrap, 200 replicas that redo the logistic, Platt and offsets. In 2017-18, the mean half-width is 48% of the probability in the high band, 62% in the medium band and 97% in the low band.
 - **`uncertainty.faixa_estavel` and `prob_faixa`**: when the 95% CI crosses a band cut-off, the response warns "uncertain band". In 2017-18 the warning appears in 46% of high-band cases and 54% of medium-band cases. That is the real size of the uncertainty with 811 occasions.
 - **`uncertainty.poucos_dados`**: an input value with fewer than 30 real occasions across both editions. Today no value falls below (the smallest is morning, with 35).
 - **`sources`**: source, year and link for every number in the reason.

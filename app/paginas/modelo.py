@@ -44,7 +44,7 @@ nomes = {
 }
 tabela = pd.DataFrame({"Modelo": v["modelo"], "Baseline": v["baseline"]}).rename(index=nomes)
 tabela["Diferença"] = tabela["Modelo"] - tabela["Baseline"]
-st.dataframe(tabela.style.format("{:.4f}"), use_container_width=True)
+st.dataframe(tabela.style.format("{:.4f}", decimal=","), use_container_width=True)
 st.caption(
     "Métrica principal: PR-AUC, porque a ocasião é rara (0,33% dos turnos) e um falso positivo "
     "gera uma ativação pouco relevante. Os 10% maiores scores concentram "
@@ -56,9 +56,11 @@ st.subheader("Faixas do score")
 f = m["faixas"]
 st.markdown(
     f"""
-- **Alta:** score ≥ {100 * f["corte_alta"]:.2f} (10% maiores scores da população de 2017-18,
-  cada dia da semana com o mesmo peso)
-- **Média:** score ≥ {100 * f["corte_media"]:.2f} (10% a 30%)
+O Occasion Score é a posição, de 0 a 100, do contexto entre as pessoas-turno da POF 2017-18
+(cada dia da semana com o mesmo peso), pela probabilidade calibrada da ocasião.
+
+- **Alta:** score ≥ 90 (10% maiores; probabilidade ≥ {f"{100 * f['corte_alta']:.2f}".replace(".", ",")}%)
+- **Média:** score ≥ 70 (10% a 30%; probabilidade ≥ {f"{100 * f['corte_media']:.3f}".replace(".", ",")}%)
 - **Baixa:** o resto
 """
 )

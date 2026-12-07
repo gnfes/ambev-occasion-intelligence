@@ -112,3 +112,30 @@ def test_preparar_recusa_dia_sem_dia_da_semana():
     df.loc[0, "fator_dia"] = pd.NA
     with pytest.raises(ValueError, match="dia da semana"):
         t.preparar(df)
+
+
+def test_relatorio_de_regioes_tem_uma_linha_por_regiao():
+    from occasion.modelagem import regioes
+
+    linha = {
+        "positivos": 10,
+        **{
+            f"{m}_{k}": 0.1
+            for m in ("pr_auc", "recall_top10")
+            for k in ("sem_regiao", "baseline", "com_regiao")
+        },
+        **{
+            f"{m}_vs_{k}": 0.0
+            for m in ("pr_auc", "recall_top10")
+            for k in ("baseline", "com_regiao")
+        },
+        **{
+            f"{m}_vs_{k}_ic95": [-0.1, 0.1]
+            for m in ("pr_auc", "recall_top10")
+            for k in ("baseline", "com_regiao")
+        },
+    }
+    df = pd.DataFrame([{"regiao": r, **linha} for r in regioes.REGIOES])
+    texto = regioes.relatorio(df)
+    for r in regioes.REGIOES:
+        assert texto.count(f"| {r} |") == 2
