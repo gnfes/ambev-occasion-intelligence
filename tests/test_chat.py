@@ -83,14 +83,17 @@ def test_ferramentas_do_gemini_usam_o_engine(api):
     s = app.state
     from occasion.chat.ferramentas import Ferramentas
 
-    consultar, mapa, radar, metricas = gemini._funcoes(Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar))
+    consultar, mapa, radar, metricas = gemini._funcoes(
+        Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar)
+    )
     r = consultar("noite", 6.0, "Sudeste", "capital", "25-29", "mulher", 5)
     assert 0 < r["occasion_score"] < 100 and r["faixa"] in {"alta", "media", "baixa"}
     assert "erro" in consultar("noite", 9, "Sudeste", "capital", "25-29", "mulher", 5)
     m = metricas()
-    assert m["validacao_temporal"]["modelo"]["pr_auc"] > m["validacao_temporal"][
-        "baseline_dia_x_turno"
-    ]["pr_auc"]
+    assert (
+        m["validacao_temporal"]["modelo"]["pr_auc"]
+        > m["validacao_temporal"]["baseline_dia_x_turno"]["pr_auc"]
+    )
     assert "percentil" in m["escala_do_score"]
     assert mapa("sp", 3)["ranking"][0]["uf"] == "SP"
     assert radar("")["alertas"]
