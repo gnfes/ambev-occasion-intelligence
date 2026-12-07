@@ -236,3 +236,12 @@ def test_sem_intervalo_nao_cita_a_fonte_do_intervalo(modelo):
     r = e.decidir(c, modelo, tabela_associacao=TABELA, incerteza=None)
     assert "intervalo" not in {f["id"] for f in r.sources}
     assert all("O intervalo mede" not in x for x in r.limitations)
+
+
+def test_score_e_percentil_e_bate_com_as_faixas():
+    """Occasion Score = percentil da probabilidade em 2017-18: os cortes caem em 90 e 70."""
+    m = final.carregar()
+    assert m.percentil(m.corte_alta) == pytest.approx(90, abs=0.05)
+    assert m.percentil(m.corte_media) == pytest.approx(70, abs=0.05)
+    p = np.linspace(0, 0.2, 50)
+    assert np.all(np.diff(m.percentil(p)) >= 0)

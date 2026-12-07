@@ -157,13 +157,14 @@ def _texto_contexto(r: dict) -> str:
     c = r["contexto"]
     ic = r["occasion_score_ic95"]
     linhas = [
-        f"**{c['dia'].capitalize()}, {c['turno']}** · {c['sexo']}, {c['faixa_idade']} anos, "
+        f"**{c['dia'].capitalize()}, {engine.TURNO_TEXTO[c['turno']]}** · {c['sexo']}, {c['faixa_idade']} anos, "
         f"classe {c['classe']}, {c['regiao']} ({c['tipo_area']})"
         + (f", canal {c['canal']}" if c["canal"] else ""),
         "",
         f"- **Occasion Score:** {_brl(r['occasion_score'])} de 100"
         + (f" (IC95 {_brl(ic[0])} a {_brl(ic[1])})" if ic else "")
         + f", faixa **{r['faixa']}**",
+        f"- **Chance no turno:** {_brl(r['probabilidade_pct'])}% (média da população: 0,33%)",
         "- **Fatores:** "
         + "; ".join(f"{f['fator']} = {f['valor']} ({f['efeito']})" for f in r["fatores"]),
         f"- **Recomendação:** {r['recomendacao']}",
@@ -171,7 +172,7 @@ def _texto_contexto(r: dict) -> str:
     ]
     m = r["melhor_momento"]
     linhas.append(
-        f"- **Melhor momento para esse perfil:** {m['dia']}, {m['turno']} "
+        f"- **Melhor momento para esse perfil:** {m['dia']}, {engine.TURNO_TEXTO[m['turno']]} "
         f"(score {_brl(m['occasion_score'])}, faixa {m['classification']})"
     )
     if r["cidades_sugeridas"]:

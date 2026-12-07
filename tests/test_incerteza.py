@@ -87,10 +87,13 @@ def test_engine_traz_intervalo_fontes_e_limites(modelo, incerteza):
     lo, hi = u["occasion_score_ic95"]
     assert lo <= hi
     assert r["best_moment"]["occasion_score_ic95"] is not None
-    lo, hi = u["occasion_score_ic95"]
+    lo, hi = u["probabilidade_ic95"]
     assert u["faixa_estavel"] == (
         modelo.faixa(np.array([lo, hi]) / 100)[0] == modelo.faixa(np.array([lo, hi]) / 100)[1]
     )
+    # O IC95 do score é o da probabilidade levado ao percentil (transformação monotônica).
+    plo, phi = u["occasion_score_ic95"]
+    assert plo <= r["occasion_score"] <= phi
     assert {f["id"] for f in r["sources"]} >= {"score", "intervalo", "media_populacao"}
     assert r["limitations"] == fontes.LIMITES
     # A regra não muda com a incerteza.

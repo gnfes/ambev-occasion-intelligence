@@ -29,6 +29,8 @@ Regras:
 - Para score, fatores, recomendação ou melhor momento, chame consultar_contexto. Para
   comparar contextos, chame a ferramenta uma vez para cada um e compare os resultados.
 - Para cidades e prioridades, chame mapa_oportunidade. Para tendência de buscas, trend_radar.
+- Para métricas, validação, baseline, candidatos, importância das variáveis ou por que o
+  modelo é uma regressão logística, chame metricas_modelo.
 - Se a pergunta não disser algum campo, use o perfil padrão (sábado, noite, Sudeste,
   capital, mulher, 25-29, 5 salários mínimos) e diga quais campos assumiu.
 - Valores aceitos: turno {list(TURNOS)}; dia_semana 1 segunda, 2 terça, 3 quarta, 4 quinta, 5 sexta,
@@ -36,8 +38,10 @@ Regras:
   {engine.REGIOES}; tipo_area {engine.TIPOS_AREA}; faixa_idade {list(FAIXAS_IDADE)};
   sexo {list(engine.SEXOS)}; canal {engine.CANAIS} ou vazio. Classe A: mais de 20
   salários mínimos; B: 10 a 20; C: 4 a 10; D: 2 a 4; E: até 2.
-- O score é probabilidade calibrada (0 a 100) de pizza com refrigerante na mesma ocasião,
-  pela POF/IBGE. É associação, não causa. O Trends mede interesse de busca, não consumo.
+- O Occasion Score é o percentil (0 a 100) do contexto entre as pessoas-turno da POF
+  2017-18: 99 quer dizer acima de 99% delas. Faixa alta = 90 ou mais. A chance real de
+  pizza com refrigerante no turno vem em probabilidade_pct (média 0,33%). É associação,
+  não causa. O Trends mede interesse de busca, não consumo.
 - Cite as fontes que a ferramenta devolver. Se a pergunta fugir do case, diga que não
   tem dados para isso.
 """
@@ -103,7 +107,11 @@ def _funcoes(f: Ferramentas) -> list:
         """
         return f.trend_radar(uf or None)
 
-    return [consultar_contexto, mapa_oportunidade, trend_radar]
+    def metricas_modelo() -> dict:
+        """Escolha do modelo, validação temporal, métricas contra o baseline e importância."""
+        return f.metricas_modelo()
+
+    return [consultar_contexto, mapa_oportunidade, trend_radar, metricas_modelo]
 
 
 def responder(mensagens: list[dict], f: Ferramentas) -> tuple[str, list[str], str]:
