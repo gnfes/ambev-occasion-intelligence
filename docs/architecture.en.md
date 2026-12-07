@@ -172,7 +172,7 @@ Rules the code upholds that are not visible from a single file:
 
 ## Cross-cutting concerns
 
-- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). The only secret is the chat's `GEMINI_API_KEY` (plus optional `GEMINI_MODEL`, default `gemini-flash-latest`): it lives in `.env` (outside git, template in `.env.example`), is read only by the API and is optional; without it the chat runs in local keyword mode with the same numbers.
+- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). The only secret is the chat's `GEMINI_API_KEY` (plus optional `GEMINI_MODEL`, default `gemini-3.8-flash,gemini-3.5-flash-lite`, tentados em ordem): it lives in `.env` (outside git, template in `.env.example`), is read only by the API and is optional; without it the chat runs in local keyword mode with the same numbers.
 - **Sample weights**: every metric, rate and share uses the POF weight, with each weekday counting 1/7.
 - **Uncertainty**: census-tract bootstrap, the cluster of the POF sample, instead of independent rows.
 - **Reproducibility**: Python 3.14 pinned in `.python-version`, dependencies locked in `uv.lock`, fixed seeds, versioned external collections.

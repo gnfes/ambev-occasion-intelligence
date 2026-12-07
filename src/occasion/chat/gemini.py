@@ -1,7 +1,8 @@
 """Modo Gemini do chat: o modelo do Google AI Studio chama as ferramentas do engine.
 
 A chave fica no servidor da API (`GEMINI_API_KEY`) e nunca vai para o app nem para o
-git. O modelo sai de `GEMINI_MODEL` (padrão: o apelido do Flash atual). A chamada usa a
+git. O modelo sai de `GEMINI_MODEL`, que aceita uma lista separada por vírgula: se um
+modelo estiver sobrecarregado (503/504) ou não existir, tenta o próximo. A chamada usa a
 chamada automática de funções do SDK `google-genai`: o SDK executa as ferramentas e
 devolve o texto final.
 """
@@ -14,7 +15,8 @@ from occasion.chat.ferramentas import Ferramentas
 from occasion.decisao import engine
 from occasion.modelagem.tabela import FAIXAS_IDADE, TURNOS
 
-MODELO_PADRAO = "gemini-flash-latest"
+MODELO_PADRAO = "gemini-3.8-flash,gemini-3.5-flash-lite"
+TIMEOUT_MS = 30_000  # por modelo: a demo não pode travar esperando o Google
 MAX_CHAMADAS = 8
 
 SISTEMA = f"""Você é o assistente do Occasion Intelligence (Pizza + Guaraná, Ambev).
@@ -22,12 +24,15 @@ Responda em português do Brasil, de forma curta e direta, em Markdown.
 
 Regras:
 - Todo número da resposta vem de uma ferramenta. Nunca estime nem invente número.
+- Use só o que as ferramentas devolveram. Não diga que um dado falta se a ferramenta o
+  devolveu, e não explique como a ferramenta funciona por dentro.
 - Para score, fatores, recomendação ou melhor momento, chame consultar_contexto. Para
   comparar contextos, chame a ferramenta uma vez para cada um e compare os resultados.
 - Para cidades e prioridades, chame mapa_oportunidade. Para tendência de buscas, trend_radar.
 - Se a pergunta não disser algum campo, use o perfil padrão (sábado, noite, Sudeste,
   capital, mulher, 25-29, 5 salários mínimos) e diga quais campos assumiu.
-- Valores aceitos: turno {list(TURNOS)}; dia_semana 1 (segunda) a 7 (domingo); regiao
+- Valores aceitos: turno {list(TURNOS)}; dia_semana 1 segunda, 2 terça, 3 quarta, 4 quinta, 5 sexta,
+  6 sábado, 7 domingo; regiao
   {engine.REGIOES}; tipo_area {engine.TIPOS_AREA}; faixa_idade {list(FAIXAS_IDADE)};
   sexo {list(engine.SEXOS)}; canal {engine.CANAIS} ou vazio. Classe A: mais de 20
   salários mínimos; B: 10 a 20; C: 4 a 10; D: 2 a 4; E: até 2.
@@ -42,8 +47,14 @@ def chave() -> str | None:
     return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or None
 
 
+def modelos() -> list[str]:
+    nomes = (os.environ.get("GEMINI_MODEL") or MODELO_PADRAO).split(",")
+    return [n.strip() for n in nomes if n.strip()]
+
+
 def modelo() -> str:
-    return os.environ.get("GEMINI_MODEL") or MODELO_PADRAO
+    """Modelos configurados, em ordem de tentativa (para exibir)."""
+    return ", ".join(modelos())
 
 
 def _funcoes(f: Ferramentas) -> list:
@@ -95,12 +106,15 @@ def _funcoes(f: Ferramentas) -> list:
     return [consultar_contexto, mapa_oportunidade, trend_radar]
 
 
-def responder(mensagens: list[dict], f: Ferramentas) -> tuple[str, list[str]]:
-    """Texto final e nomes das ferramentas chamadas. Erros do SDK sobem para quem chamou."""
+def responder(mensagens: list[dict], f: Ferramentas) -> tuple[str, list[str], str]:
+    """Texto final, ferramentas chamadas e modelo que respondeu.
+
+    Tenta os modelos em ordem; se todos falharem, o último erro sobe para quem chamou.
+    """
     from google import genai
     from google.genai import types
 
-    cliente = genai.Client(api_key=chave())
+    cliente = genai.Client(api_key=chave(), http_options=types.HttpOptions(timeout=TIMEOUT_MS))
     conteudo = [
         types.Content(
             role="model" if m["papel"] == "assistente" else "user",
@@ -108,17 +122,24 @@ def responder(mensagens: list[dict], f: Ferramentas) -> tuple[str, list[str]]:
         )
         for m in mensagens
     ]
-    resposta = cliente.models.generate_content(
-        model=modelo(),
-        contents=conteudo,
-        config=types.GenerateContentConfig(
-            system_instruction=SISTEMA,
-            tools=_funcoes(f),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                maximum_remote_calls=MAX_CHAMADAS
-            ),
+    config = types.GenerateContentConfig(
+        system_instruction=SISTEMA,
+        tools=_funcoes(f),
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(
+            maximum_remote_calls=MAX_CHAMADAS
         ),
     )
+    erro: Exception | None = None
+    for nome in modelos():
+        try:
+            resposta = cliente.models.generate_content(model=nome, contents=conteudo, config=config)
+            return _extrair(resposta) + (nome,)
+        except Exception as e:  # noqa: BLE001 (sobrecarga, prazo, modelo inexistente: próximo)
+            erro = e
+    raise erro or RuntimeError("nenhum modelo configurado em GEMINI_MODEL")
+
+
+def _extrair(resposta) -> tuple[str, list[str]]:
     chamadas = [
         p.function_call.name
         for c in resposta.automatic_function_calling_history or []

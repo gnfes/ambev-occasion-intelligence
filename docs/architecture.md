@@ -173,7 +173,7 @@ Regras que o código mantém e que não aparecem lendo um arquivo só:
 
 ## Preocupações transversais
 
-- **Configuração**: `OCCASION_API_URL` (endereço da API para o app), `OCCASION_DATA_DIR` (pasta de dados fora do repositório), `OCCASION_MODEL_PATH` e `OCCASION_INCERTEZA_PATH` (modelo e réplicas fora de `models/`) e `PORTA_API` (porta do `rodar.sh`). O único segredo é a `GEMINI_API_KEY` do chat (e `GEMINI_MODEL`, opcional, padrão `gemini-flash-latest`): fica no `.env` (fora do git, modelo em `.env.example`), é lida só pela API e é opcional.
+- **Configuração**: `OCCASION_API_URL` (endereço da API para o app), `OCCASION_DATA_DIR` (pasta de dados fora do repositório), `OCCASION_MODEL_PATH` e `OCCASION_INCERTEZA_PATH` (modelo e réplicas fora de `models/`) e `PORTA_API` (porta do `rodar.sh`). O único segredo é a `GEMINI_API_KEY` do chat (e `GEMINI_MODEL`, opcional, padrão `gemini-3.8-flash,gemini-3.5-flash-lite`, tentados em ordem): fica no `.env` (fora do git, modelo em `.env.example`), é lida só pela API e é opcional.
 - **Pesos amostrais**: toda métrica, taxa e fatia usa o peso da POF, com cada dia da semana valendo 1/7.
 - **Incerteza**: bootstrap por setor censitário, o cluster da amostra da POF, em vez de linhas independentes.
 - **Reprodutibilidade**: Python 3.14 fixado em `.python-version`, dependências travadas no `uv.lock`, sementes fixas, coletas externas versionadas.

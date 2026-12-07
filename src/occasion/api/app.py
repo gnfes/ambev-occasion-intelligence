@@ -430,11 +430,11 @@ def chat(entrada: EntradaChat, request: Request) -> dict:
     aviso = None
     if gemini.chave():
         try:
-            texto, usadas = gemini.responder(mensagens, ferramentas)
+            texto, usadas, nome = gemini.responder(mensagens, ferramentas)
             return {
                 "resposta": texto,
                 "modo": "gemini",
-                "modelo": gemini.modelo(),
+                "modelo": nome,
                 "ferramentas": usadas,
                 "aviso": None,
             }

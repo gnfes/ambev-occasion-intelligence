@@ -12,6 +12,7 @@ import re
 import unicodedata
 
 from occasion.chat.ferramentas import UF_REGIAO, Ferramentas
+from occasion.decisao import engine
 from occasion.modelagem.tabela import FAIXAS_IDADE
 
 PADRAO = {
@@ -59,6 +60,15 @@ TERMOS = {
               (r"em casa|caseir", "em_casa")],
 }  # fmt: skip
 
+CAPITAIS = {
+    "rio branco": "AC", "maceio": "AL", "macapa": "AP", "manaus": "AM", "salvador": "BA",
+    "fortaleza": "CE", "brasilia": "DF", "vitoria": "ES", "goiania": "GO", "sao luis": "MA",
+    "cuiaba": "MT", "campo grande": "MS", "belo horizonte": "MG", "belem": "PA",
+    "joao pessoa": "PB", "curitiba": "PR", "recife": "PE", "teresina": "PI",
+    "natal": "RN", "porto alegre": "RS", "porto velho": "RO", "boa vista": "RR",
+    "florianopolis": "SC", "aracaju": "SE", "palmas": "TO",
+}  # fmt: skip
+
 CLASSE_SM = {"a": 25.0, "b": 15.0, "c": 7.0, "d": 3.0, "e": 1.5}
 
 TEXTO_CAMPO = {
@@ -101,6 +111,12 @@ def ler_campos(pergunta: str) -> dict[str, list]:
     campos = {campo: _achados(padroes, t) for campo, padroes in TERMOS.items()}
     ufs = []
     resto = t
+    capital = False
+    for nome, uf in CAPITAIS.items():  # antes dos estados: "sao paulo" fica para o estado
+        if re.search(rf"\b{nome}\b", resto):
+            ufs.append(uf)
+            capital = True
+            resto = re.sub(rf"\b{nome}\b", " ", resto)
     for nome in sorted(
         ESTADOS, key=len, reverse=True
     ):  # "mato grosso do sul" antes de "mato grosso"
@@ -111,6 +127,8 @@ def ler_campos(pergunta: str) -> dict[str, list]:
             resto = re.sub(padrao, " ", resto)
     ufs += [s for s in re.findall(r"\b([A-Z]{2})\b", pergunta) if s in UF_REGIAO]
     campos["uf"] = list(dict.fromkeys(ufs))
+    if capital and not campos["tipo_area"]:
+        campos["tipo_area"] = ["capital"]
     if not campos["regiao"]:
         campos["regiao"] = list(dict.fromkeys(UF_REGIAO[u] for u in campos["uf"]))
     idades = [int(i) for i in re.findall(r"(\d{2})\s*anos", t)]
@@ -255,9 +273,18 @@ def responder(pergunta: str, f: Ferramentas) -> tuple[str, list[str]]:
         valor = maior["contexto"]["dia" if comparar == "dia_semana" else comparar]
         texto = f"**Comparação por {campo}: {valor} tem o score maior.**\n\n" + texto
     if assumidos:
+        valores = {
+            "dia_semana": engine.DIAS[PADRAO["dia_semana"]],
+            "renda_sm": f"{PADRAO['renda_sm']:g} salários mínimos",
+        }
         texto += (
-            f"\n\n_Não vi na pergunta: {', '.join(assumidos)}. Usei o perfil padrão "
-            f"(sábado, noite, Sudeste, capital, mulher, 25 a 29 anos, 5 salários mínimos)._"
+            "\n\n_Não vi na pergunta e usei o padrão: "
+            + ", ".join(
+                f"{TEXTO_CAMPO[k]} = {valores.get(k, PADRAO[k])}"
+                for k in PADRAO
+                if k not in citados
+            )
+            + "._"
         )
     fontes = partes[0][0]["fontes"]
     texto += "\n\n_Fontes: " + "; ".join(fontes) + "._"

@@ -59,9 +59,11 @@ def test_mapa_e_radar(api, texto, trecho):
 
 def test_com_chave_usa_o_gemini(api, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "teste")
-    monkeypatch.setattr(gemini, "responder", lambda m, f: ("resposta do modelo", ["trend_radar"]))
+    monkeypatch.setattr(
+        gemini, "responder", lambda m, f: ("resposta do modelo", ["trend_radar"], "gemini-x")
+    )
     corpo = api.post("/chat", json=pergunta("oi")).json()
-    assert corpo["modo"] == "gemini" and corpo["modelo"] == gemini.MODELO_PADRAO
+    assert corpo["modo"] == "gemini" and corpo["modelo"] == "gemini-x"
     assert corpo["resposta"] == "resposta do modelo"
 
 
@@ -92,3 +94,8 @@ def test_ferramentas_do_gemini_usam_o_engine(api):
 def test_ultima_mensagem_deve_ser_do_usuario(api):
     r = api.post("/chat", json={"mensagens": [{"papel": "assistente", "texto": "oi"}]})
     assert r.status_code == 422
+
+
+def test_capital_vira_uf_regiao_e_tipo_de_area():
+    c = local.ler_campos("mulheres de 22 anos em Salvador")
+    assert c["uf"] == ["BA"] and c["regiao"] == ["Nordeste"] and c["tipo_area"] == ["capital"]
