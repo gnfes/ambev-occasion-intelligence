@@ -1,0 +1,25 @@
+# Identidade visual do app, a mesma do protótipo: verde do Guaraná na moldura,
+# vermelho da fruta e dourado como destaque, fundo verde-claro.
+[theme]
+base = "light"
+primaryColor = "#0A5A2B"
+backgroundColor = "#F2F5F0"
+secondaryBackgroundColor = "#E8EEE7"
+textColor = "#0E1A13"
+linkColor = "#0A5A2B"
+redColor = "#D7262C"
+greenColor = "#1F7A4A"
+yellowColor = "#F7C531"
+borderColor = "#D3DDD3"
+baseRadius = "0.5rem"
+font = "Instrument Sans:https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Archivo:https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap, sans-serif"
+headingFontWeights = 800
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap, monospace"
+
+[theme.sidebar]
+backgroundColor = "#0A5A2B"
+secondaryBackgroundColor = "#073F1F"
+textColor = "#F4FAF5"
+primaryColor = "#F7C531"
+borderColor = "#0A4723"
