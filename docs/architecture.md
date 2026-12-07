@@ -72,9 +72,10 @@ flowchart TB
 | Associação | Fatia do Guaraná no refrigerante em geral e na pizza por segmento, com IC95 | pandas, NumPy |
 | Mapa de Oportunidade | Público de 20 a 44 anos dos municípios com 100 mil habitantes ou mais, pontuado pelo modelo e cruzado com a oferta de pizzarias | pandas, geopandas (grupo `mapa`) |
 | Trend Radar | Tendência semanal de buscas por UF, fatores de calendário e clima, alerta | pandas, pytrends |
-| API | Contrato Pydantic de entrada e saída, `/predict`, `/model`, `/mapa`, `/radar` | FastAPI, Pydantic |
+| API | Contrato Pydantic de entrada e saída, `/predict`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
+| Chat | Pergunta em português respondida com o engine, o Mapa e o Radar; Gemini com chave, modo local sem | google-genai |
 | Decision Engine | Regras em ordem, plano de ativação, fontes e limites | Python puro |
-| App | Simulador, Mapa, Radar e página do modelo, sempre via HTTP | Streamlit, pydeck, Altair, httpx |
+| App | Simulador, Mapa, Radar, Perguntar e página do modelo, sempre via HTTP | Streamlit, pydeck, Altair, httpx |
 
 ## Pipeline offline
 
@@ -134,6 +135,7 @@ Pacote `occasion` (em `src/`):
   - `fontes`: a fonte e o ano de cada número, e o que o modelo não sabe.
 - `mapa`: `censo` (público por município), `cnpj` e `osm` (oferta de pizzarias), `score` (o modelo aplicado ao público) e `oportunidade` (as regras e o ranking).
 - `radar`: `trends`, `clima` e `feriados` (coletas), `radar` (tendência, fatores, validação e alerta).
+- `chat`: `ferramentas` (resumos do engine, do Mapa e do Radar), `local` (interpretador por palavras-chave) e `gemini` (o Gemini chama as ferramentas);
 - `api.app`: a API FastAPI.
 
 Fora do pacote:
@@ -166,11 +168,12 @@ Regras que o código mantém e que não aparecem lendo um arquivo só:
 | Modelo salvo | Pipeline offline e API | `models/occasion_score_v1.1.0.joblib` (o modelo inteiro, com os coeficientes) e `.json` (metadados: Platt, offsets, cortes das faixas e validação) |
 | Réplicas | `modelagem.incerteza` e API | `models/occasion_score_v1.1.0_incerteza.npz`, aceitas só se a versão e o número de termos baterem com o modelo |
 | Tabelas de referência | Pipelines offline e Engine | CSV e JSON em `data/referencia/`, com o esquema descrito na docstring de cada módulo |
+| Gemini | `chat.gemini` e a API do Google AI Studio | HTTPS com `GEMINI_API_KEY`, só no servidor da API; falha ou falta de chave cai no modo local |
 | Fontes externas | Coletas offline e serviços públicos | FTP e HTTP, com o resultado versionado quando a fonte muda a cada pedido |
 
 ## Preocupações transversais
 
-- **Configuração**: `OCCASION_API_URL` (endereço da API para o app), `OCCASION_DATA_DIR` (pasta de dados fora do repositório), `OCCASION_MODEL_PATH` e `OCCASION_INCERTEZA_PATH` (modelo e réplicas fora de `models/`) e `PORTA_API` (porta do `rodar.sh`). Não há chave de API nem segredo.
+- **Configuração**: `OCCASION_API_URL` (endereço da API para o app), `OCCASION_DATA_DIR` (pasta de dados fora do repositório), `OCCASION_MODEL_PATH` e `OCCASION_INCERTEZA_PATH` (modelo e réplicas fora de `models/`) e `PORTA_API` (porta do `rodar.sh`). O único segredo é a `GEMINI_API_KEY` do chat (e `GEMINI_MODEL`, opcional, padrão `gemini-flash-latest`): fica no `.env` (fora do git, modelo em `.env.example`), é lida só pela API e é opcional.
 - **Pesos amostrais**: toda métrica, taxa e fatia usa o peso da POF, com cada dia da semana valendo 1/7.
 - **Incerteza**: bootstrap por setor censitário, o cluster da amostra da POF, em vez de linhas independentes.
 - **Reprodutibilidade**: Python 3.14 fixado em `.python-version`, dependências travadas no `uv.lock`, sementes fixas, coletas externas versionadas.
@@ -192,6 +195,7 @@ Registro curto das decisões que moldam o sistema (contexto, decisão e consequ�
 | Intervalo por bootstrap de todo o pipeline | Com 811 ocasiões, a incerteza é grande e precisa aparecer | IC95 e aviso de faixa incerta em cada resposta, sem mudar a regra |
 | Google Trends fora do score | Mede interesse, não consumo, e empatou com a região na ablação | O Trend Radar é um produto à parte, informativo |
 | App só via HTTP | Arquitetura em camadas pedida no case | O app roda contra qualquer instância da API; a API é testável sozinha |
+| Chat com modo local além do Gemini | A demonstração precisa rodar em qualquer computador, com ou sem chave | Sem chave, o chat entende as perguntas da demo por palavras-chave; com chave, o Gemini responde livre. Nos dois, todo número vem das mesmas ferramentas |
 | Tabelas de referência versionadas | A demonstração precisa rodar de um clone, sem baixar 2,3 GB | `uv sync && ./app/rodar.sh` sobe tudo; refazer os números exige o pipeline completo |
 
 ## Onde ficam os artefatos

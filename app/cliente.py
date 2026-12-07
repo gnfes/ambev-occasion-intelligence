@@ -23,7 +23,8 @@ class ErroApi(RuntimeError):
 
 def _pedir(metodo: str, rota: str, **kwargs) -> dict | list:
     try:
-        r = httpx.request(metodo, f"{API_URL}{rota}", timeout=30, **kwargs)
+        kwargs.setdefault("timeout", 30)
+        r = httpx.request(metodo, f"{API_URL}{rota}", **kwargs)
     except httpx.HTTPError as erro:
         raise ErroApi(
             f"Não foi possível falar com a API em {API_URL} ({erro.__class__.__name__}). "
@@ -63,3 +64,13 @@ def radar_uf(sigla: str) -> dict:
 def prever(entrada: tuple) -> dict:
     """POST /predict. A entrada vem como tupla de pares para o cache do Streamlit."""
     return _pedir("POST", "/predict", json=dict(entrada))
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def chat_status() -> dict:
+    return _pedir("GET", "/chat/status")
+
+
+def chat(mensagens: list[dict]) -> dict:
+    """POST /chat, sem cache: a conversa muda a cada pergunta."""
+    return _pedir("POST", "/chat", json={"mensagens": mensagens}, timeout=120)

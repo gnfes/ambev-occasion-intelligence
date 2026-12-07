@@ -72,7 +72,8 @@ flowchart TB
 | Association | Guaraná's share of soda in general and of pizza by segment, with 95% CI | pandas, NumPy |
 | Opportunity Map | 20–44 audience of municipalities with 100k+ inhabitants, scored by the model and crossed with pizzeria supply | pandas, geopandas (`mapa` group) |
 | Trend Radar | Weekly search trend by state, calendar and weather factors, alert | pandas, pytrends |
-| API | Pydantic input and output contract, `/predict`, `/model`, `/mapa`, `/radar` | FastAPI, Pydantic |
+| API | Pydantic input and output contract, `/predict`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
+| Chat | Questions in Portuguese answered with the engine, the Map and the Radar; Gemini with a key, local mode without | google-genai |
 | Decision Engine | Ordered rules, activation plan, sources and limitations | plain Python |
 | App | Simulator, Map, Radar and model page, always over HTTP | Streamlit, pydeck, Altair, httpx |
 
@@ -134,6 +135,7 @@ Package `occasion` (in `src/`):
   - `fontes`: the source and year of every number, and what the model does not know.
 - `mapa`: `censo` (audience by municipality), `cnpj` and `osm` (pizzeria supply), `score` (the model applied to the audience) and `oportunidade` (rules and ranking).
 - `radar`: `trends`, `clima` and `feriados` (collections), `radar` (trend, factors, validation and alert).
+- `chat`: `ferramentas` (summaries of the engine, the Map and the Radar), `local` (keyword interpreter) and `gemini` (Gemini calls the tools);
 - `api.app`: the FastAPI API.
 
 Outside the package:
@@ -170,7 +172,7 @@ Rules the code upholds that are not visible from a single file:
 
 ## Cross-cutting concerns
 
-- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). There are no API keys or secrets.
+- **Configuration**: `OCCASION_API_URL` (API address for the app), `OCCASION_DATA_DIR` (data folder outside the repository), `OCCASION_MODEL_PATH` and `OCCASION_INCERTEZA_PATH` (model and replicas outside `models/`) and `PORTA_API` (port used by `rodar.sh`). The only secret is the chat's `GEMINI_API_KEY` (plus optional `GEMINI_MODEL`, default `gemini-flash-latest`): it lives in `.env` (outside git, template in `.env.example`), is read only by the API and is optional; without it the chat runs in local keyword mode with the same numbers.
 - **Sample weights**: every metric, rate and share uses the POF weight, with each weekday counting 1/7.
 - **Uncertainty**: census-tract bootstrap, the cluster of the POF sample, instead of independent rows.
 - **Reproducibility**: Python 3.14 pinned in `.python-version`, dependencies locked in `uv.lock`, fixed seeds, versioned external collections.

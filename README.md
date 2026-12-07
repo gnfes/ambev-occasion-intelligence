@@ -84,6 +84,8 @@ uv sync
 ./app/rodar.sh
 ```
 
+Para o chat da página **Perguntar** responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); o `rodar.sh` lê o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
+
 O script sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
 
 ```bash
@@ -109,6 +111,7 @@ A resposta segue o contrato do case (`occasion_score`, `classification`, `top_fa
 | `GET /opcoes` | valores aceitos em cada campo da entrada |
 | `GET /mapa` | municípios do Mapa de Oportunidade |
 | `GET /radar`, `GET /radar/{UF}` | alertas do Trend Radar e a série semanal da UF |
+| `POST /chat`, `GET /chat/status` | chat em português sobre o engine, o Mapa e o Radar (Gemini com chave, modo local sem) |
 | `GET /health` | estado e versão do modelo |
 
 ### Pipeline completo (reproduz os números)
@@ -341,6 +344,7 @@ src/occasion/modelagem/ tabela, candidatos, modelo final, incerteza e avaliaçã
 src/occasion/decisao/   Decision Engine, associação, plano, criadores e fontes
 src/occasion/mapa/      Mapa de Oportunidade
 src/occasion/radar/     Trend Radar
+src/occasion/chat/      chat Perguntar (ferramentas, modo local e Gemini)
 src/occasion/api/       API FastAPI
 tests/                  pytest (os marcados com `dados` usam os microdados)
 ```
