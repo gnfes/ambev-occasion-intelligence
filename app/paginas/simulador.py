@@ -314,9 +314,10 @@ with dir_:
         .properties(height=150),
         use_container_width=True,
     )
+    fatores["razao_texto"] = fatores["razao_chances"].map(lambda x: f"×{x:.2f}".replace(".", ","))
     st.dataframe(
-        fatores[["fator", "razao_chances", "direcao"]].rename(
-            columns={"razao_chances": "razão de chances", "direcao": "efeito"}
+        fatores[["fator", "razao_texto", "direcao"]].rename(
+            columns={"razao_texto": "razão de chances", "direcao": "efeito"}
         ),
         hide_index=True,
         use_container_width=True,
