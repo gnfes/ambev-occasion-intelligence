@@ -6,6 +6,7 @@ A API precisa estar no ar (`uv run uvicorn occasion.api.app:app`); o script
 `app/rodar.sh` sobe as duas.
 """
 
+import estilo
 import streamlit as st
 
 st.set_page_config(
@@ -23,4 +24,5 @@ paginas = st.navigation(
         st.Page("paginas/modelo.py", title="Modelo e validação", icon="📊"),
     ]
 )
+estilo.aplicar()
 paginas.run()
