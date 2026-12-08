@@ -17,6 +17,10 @@ if ! curl -sf "$OCCASION_API_URL/health" >/dev/null; then
   echo "A API não respondeu em $OCCASION_API_URL/health em 60 s; veja o erro acima." >&2
   exit 1
 fi
+if ! kill -0 "$API" 2>/dev/null; then
+  echo "A API nova não subiu (porta $PORTA ocupada?); feche a outra e rode de novo." >&2
+  exit 1
+fi
 cd web
 [ -d node_modules ] || npm ci
 npm run dev

@@ -38,7 +38,7 @@ export default function Modelo() {
           <p>Mapa (Censo 2022 + CNPJ), Trend Radar (Google Trends, feriados e clima) e o chat com o Gemini.</p>
         </div>
       </div>
-      {v && (
+      {v?.modelo && v?.baseline && (
         <div className="cartao">
           <p className="rotulo">
             Validação no tempo: treino na {v.treino}, teste na {v.teste}

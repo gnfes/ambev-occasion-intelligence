@@ -134,6 +134,9 @@ export default function Personas() {
           dia={dia}
           turno={turno}
           semana={semana.dados}
+          semanaErro={semana.erro}
+          semanaCarregando={semana.carregando}
+          carregando={reco.carregando}
           escolherMomento={(d, t) => {
             setDia(d);
             setTurno(t as Contexto["turno"]);
@@ -214,6 +217,9 @@ function Resultado({
   dia,
   turno,
   semana,
+  semanaErro,
+  semanaCarregando,
+  carregando,
   escolherMomento,
 }: {
   r: Recomendacao;
@@ -222,6 +228,9 @@ function Resultado({
   dia: number;
   turno: string;
   semana?: Celula[];
+  semanaErro?: string;
+  semanaCarregando: boolean;
+  carregando: boolean;
   escolherMomento: (d: number, t: string) => void;
 }) {
   const ic = r.uncertainty?.occasion_score_ic95;
@@ -229,8 +238,10 @@ function Resultado({
   const classe = classeDeRenda(perfil.renda_sm);
   const semAcao = r.recommendation_category === "sem_ativacao";
 
+  // Enquanto a resposta nova não chega, o resultado anterior fica esmaecido para não passar por
+  // resultado do contexto novo.
   return (
-    <div className="resultado">
+    <div className="resultado" aria-busy={carregando} style={{ opacity: carregando ? 0.45 : 1, transition: "opacity .2s" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div className="cartao placar">
           <p className="rotulo" style={{ margin: 0 }}>
@@ -257,8 +268,12 @@ function Resultado({
 
         <div className="cartao">
           <p className="rotulo">A semana de {nome}</p>
-          {semana ? (
-            <Semana celulas={semana} dia={dia} turno={turno} escolher={escolherMomento} />
+          {semanaErro ? (
+            <p className="nota">Não consegui calcular a semana: {semanaErro}</p>
+          ) : semana ? (
+            <div style={{ opacity: semanaCarregando ? 0.4 : 1, transition: "opacity .2s" }} aria-busy={semanaCarregando}>
+              <Semana celulas={semana} dia={dia} turno={turno} escolher={escolherMomento} />
+            </div>
           ) : (
             <p className="nota">Calculando os 28 momentos…</p>
           )}

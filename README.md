@@ -88,7 +88,7 @@ uv sync
 
 Para o chat da página **Perguntar** responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); o `rodar.sh` lê o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
 
-Para o front em React (pede [Node.js](https://nodejs.org/) 20 ou mais novo):
+Para o front em React (pede [Node.js](https://nodejs.org/) 20.19 ou mais novo):
 
 ```bash
 ./web/rodar.sh

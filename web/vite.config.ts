@@ -10,7 +10,7 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
-  // O contorno das UFs vem de data/referencia, fora da pasta web/.
-  server: { port: 5173, proxy, fs: { allow: [".."] } },
+  // O contorno das UFs vem de data/referencia, fora da pasta web/; só essa pasta é liberada.
+  server: { port: 5173, proxy, fs: { allow: [".", "../data/referencia"] } },
   preview: { port: 4173, proxy },
 });

@@ -86,7 +86,7 @@ uv sync
 ./app/rodar.sh
 ```
 
-For the React front end (needs [Node.js](https://nodejs.org/) 20 or newer):
+For the React front end (needs [Node.js](https://nodejs.org/) 20.19 or newer):
 
 ```bash
 ./web/rodar.sh

@@ -118,7 +118,7 @@ export function useCarregar<T>(carregar: () => Promise<T>, deps: unknown[]) {
 export function Erro({ mensagem }: { mensagem: string }) {
   return (
     <div className="erro" role="alert">
-      <b>Não consegui falar com a API.</b> {mensagem}. Confira se ela está no ar (<code>app/rodar.sh</code> ou{" "}
+      <b>Não consegui falar com a API.</b> {mensagem}. Confira se ela está no ar (<code>web/rodar.sh</code> ou{" "}
       <code>uv run uvicorn occasion.api.app:app</code>).
     </div>
   );

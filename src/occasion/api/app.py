@@ -319,31 +319,33 @@ def opcoes() -> dict:
     }
 
 
-@app.post("/predict", response_model=Recomendacao)
-def predict(entrada: ContextoEntrada, request: Request) -> dict:
-    """Occasion Score, os 3 fatores de maior efeito e a categoria de ativação, com justificativa."""
-    modelo = _modelo(request)
-    versao = modelo.metadata.get("versao")
+def _contexto(entrada: ContextoEntrada, request: Request) -> engine.Contexto:
+    """Confere a versão pedida e monta o contexto do engine (409 ou 422 se não der)."""
+    versao = _modelo(request).metadata.get("versao")
     if entrada.versao_modelo is not None and entrada.versao_modelo != versao:
         raise HTTPException(
             status_code=409,
             detail=f"versão pedida {entrada.versao_modelo}, versão servida {versao}",
         )
     try:
-        contexto = engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
+        return engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
     except ValueError as erro:  # regra do engine que o schema não cobre
         raise HTTPException(status_code=422, detail=str(erro)) from erro
-    return engine.decidir(contexto, modelo, incerteza=request.app.state.incerteza).como_dict()
+
+
+@app.post("/predict", response_model=Recomendacao)
+def predict(entrada: ContextoEntrada, request: Request) -> dict:
+    """Occasion Score, os 3 fatores de maior efeito e a categoria de ativação, com justificativa."""
+    contexto = _contexto(entrada, request)
+    return engine.decidir(
+        contexto, _modelo(request), incerteza=request.app.state.incerteza
+    ).como_dict()
 
 
 @app.post("/semana")
 def semana(entrada: ContextoEntrada, request: Request) -> list[dict]:
     """Score dos 28 momentos da semana (dia × turno) do perfil; dia e turno da entrada são ignorados."""
-    try:
-        contexto = engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
-    except ValueError as erro:
-        raise HTTPException(status_code=422, detail=str(erro)) from erro
-    return engine.grade_semana(contexto=contexto, modelo=_modelo(request))
+    return engine.grade_semana(_modelo(request), _contexto(entrada, request))
 
 
 @app.get("/mapa")

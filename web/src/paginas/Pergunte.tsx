@@ -35,8 +35,14 @@ export default function Pergunte() {
     setPensando(true);
     setErro(null);
     try {
-      // A API aceita até 40 mensagens; manda as últimas.
-      const r = await api.chat(historico.slice(-40).map(({ papel, texto }) => ({ papel, texto })));
+      // A API aceita até 40 mensagens de até 4000 caracteres; manda as últimas e corta respostas
+      // longas do assistente, que voltam como histórico.
+      const r = await api.chat(
+        historico
+          .slice(-40)
+          .map(({ papel, texto }) => ({ papel, texto: texto.slice(0, 4000) }))
+          .filter((m) => m.texto.trim()),
+      );
       const { resposta, ...meta } = r;
       setConversa([...historico, { papel: "assistente", texto: resposta, meta }]);
     } catch (e) {

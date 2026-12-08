@@ -33,9 +33,9 @@ export default function Mapa() {
   if (!dados) return <p className="carregando">Carregando o mapa…</p>;
 
   const visiveis = filtro ? dados.filter((p) => p.categoria === filtro) : dados;
-  const maxOc = Math.max(...dados.map((p) => p.ocasioes_semana));
+  const maxOc = Math.max(1, ...dados.map((p) => p.ocasioes_semana));
   const raio = (p: PontoMapa) => 2.5 + Math.sqrt(p.ocasioes_semana / maxOc) * 22;
-  const escolhido = dados.find((p) => p.cd_mun === sel) ?? visiveis[0];
+  const escolhido = visiveis.find((p) => p.cd_mun === sel) ?? visiveis[0];
   const contagem = (c: string) => dados.filter((p) => p.categoria === c).length;
 
   return (

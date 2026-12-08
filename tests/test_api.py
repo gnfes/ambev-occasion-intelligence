@@ -191,3 +191,7 @@ def test_semana_tem_28_momentos_e_bate_com_o_predict(cliente):
     assert sab_noite["classification"] == corpo["classification"]
     melhor = max(grade, key=lambda c: c["occasion_score"])
     assert melhor["occasion_score"] == corpo["best_moment"]["occasion_score"]
+
+
+def test_semana_recusa_outra_versao(cliente):
+    assert cliente.post("/semana", json={**ENTRADA, "versao_modelo": "0.0.1"}).status_code == 409
