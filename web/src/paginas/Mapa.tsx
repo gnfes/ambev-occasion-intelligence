@@ -1,5 +1,5 @@
 import { geoArea, geoMercator, geoPath } from "d3-geo";
-import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
+import type { FeatureCollection, MultiPoint, MultiPolygon, Polygon } from "geojson";
 import { useMemo, useState } from "react";
 import ufsBruto from "../../../data/referencia/ufs_ibge_minima.geojson?raw";
 import { api, type PontoMapa } from "../api";
@@ -21,22 +21,53 @@ const A = 600;
 
 export default function Mapa() {
   const { dados, erro } = useCarregar(api.mapa, []);
-  const [filtro, setFiltro] = useState<string | null>(null);
+  // Filtros por etiqueta, como no app anterior: ações e estados, cada um com seleção múltipla.
+  const [acoes, setAcoes] = useState<Set<string>>(new Set());
+  const [ufs, setUfs] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<number | null>(null);
 
+  const visiveis = useMemo(
+    () =>
+      (dados ?? []).filter(
+        (p) => (acoes.size === 0 || acoes.has(p.categoria)) && (ufs.size === 0 || ufs.has(p.uf)),
+      ),
+    [dados, acoes, ufs],
+  );
+
+  // Com estado filtrado, o mapa aproxima nas cidades que sobraram (até 6× o Brasil inteiro).
   const { caminho, proj } = useMemo(() => {
-    const proj = geoMercator().fitSize([L, A], UFS);
-    return { caminho: geoPath(proj), proj };
-  }, []);
+    const brasil = geoMercator().fitSize([L, A], UFS);
+    if (ufs.size === 0 || visiveis.length === 0) return { caminho: geoPath(brasil), proj: brasil };
+    const pontos: MultiPoint = { type: "MultiPoint", coordinates: visiveis.map((p) => [p.lon, p.lat]) };
+    const ajuste = geoMercator().fitExtent(
+      [
+        [80, 80],
+        [L - 80, A - 80],
+      ],
+      pontos,
+    );
+    const lons = visiveis.map((p) => p.lon);
+    const lats = visiveis.map((p) => p.lat);
+    const centro: [number, number] = [
+      (Math.min(...lons) + Math.max(...lons)) / 2,
+      (Math.min(...lats) + Math.max(...lats)) / 2,
+    ];
+    // Uma cidade só não tem extensão: a escala do ajuste vira infinita, então vale o teto.
+    const teto = brasil.scale() * 6;
+    const escala = Number.isFinite(ajuste.scale()) ? Math.min(ajuste.scale(), teto) : teto;
+    const perto = geoMercator().scale(escala).center(centro).translate([L / 2, A / 2]);
+    return { caminho: geoPath(perto), proj: perto };
+  }, [ufs, visiveis]);
 
   if (erro) return <Erro mensagem={erro} />;
   if (!dados) return <p className="carregando">Carregando o mapa…</p>;
 
-  const visiveis = filtro ? dados.filter((p) => p.categoria === filtro) : dados;
+  const todasUfs = [...new Set(dados.map((p) => p.uf))].sort();
   const maxOc = Math.max(1, ...dados.map((p) => p.ocasioes_semana));
   const raio = (p: PontoMapa) => 2.5 + Math.sqrt(p.ocasioes_semana / maxOc) * 22;
   const escolhido = visiveis.find((p) => p.cd_mun === sel) ?? visiveis[0];
-  const contagem = (c: string) => dados.filter((p) => p.categoria === c).length;
+  const contagem = (c: string) =>
+    dados.filter((p) => p.categoria === c && (ufs.size === 0 || ufs.has(p.uf))).length;
 
   return (
     <div>
@@ -49,17 +80,30 @@ export default function Mapa() {
         </p>
       </header>
 
-      <div className="chips" role="group" aria-label="Filtrar por ação" style={{ marginBottom: 16 }}>
-        <button className="chip" aria-pressed={filtro === null} onClick={() => setFiltro(null)}>
-          Todas ({dados.length})
+      <div className="chips" role="group" aria-label="Filtrar por ação" style={{ marginBottom: 10 }}>
+        <button className="chip" aria-pressed={acoes.size === 0} onClick={() => setAcoes(new Set())}>
+          Todas as ações
         </button>
         {Object.entries(CATEGORIAS_MAPA).map(([c, { nome, cor }]) => (
-          <button key={c} className="chip" aria-pressed={filtro === c} onClick={() => setFiltro(filtro === c ? null : c)}>
+          <button key={c} className="chip" aria-pressed={acoes.has(c)} onClick={() => setAcoes(alternar(acoes, c))}>
             <span className="ponto" style={{ background: cor, marginRight: 6 }} />
             {nome} ({contagem(c)})
           </button>
         ))}
       </div>
+      <div className="chips chips-uf" role="group" aria-label="Filtrar por estado" style={{ marginBottom: 16 }}>
+        <button className="chip" aria-pressed={ufs.size === 0} onClick={() => setUfs(new Set())}>
+          Todos os estados
+        </button>
+        {todasUfs.map((uf) => (
+          <button key={uf} className="chip" aria-pressed={ufs.has(uf)} onClick={() => setUfs(alternar(ufs, uf))}>
+            {uf}
+          </button>
+        ))}
+      </div>
+      <p className="nota" style={{ margin: "-6px 0 14px" }}>
+        {visiveis.length} de {dados.length} municípios
+      </p>
 
       <div className="mapa-grade">
         <div className="cartao" style={{ padding: 12 }}>
@@ -95,9 +139,9 @@ export default function Mapa() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          {escolhido && <Detalhe p={escolhido} />}
+          {escolhido ? <Detalhe p={escolhido} /> : <div className="cartao nota">Nenhum município com esses filtros.</div>}
           <div className="cartao" style={{ padding: "14px 14px 4px" }}>
-            <p className="rotulo">Ranking {filtro ? `· ${CATEGORIAS_MAPA[filtro].nome}` : ""}</p>
+            <p className="rotulo">Ranking ({visiveis.length} municípios)</p>
             <div className="lista">
               {visiveis.slice(0, 60).map((p) => (
                 <button key={p.cd_mun} aria-pressed={p.cd_mun === escolhido?.cd_mun} onClick={() => setSel(p.cd_mun)}>
@@ -148,4 +192,11 @@ function Detalhe({ p }: { p: PontoMapa }) {
       </p>
     </div>
   );
+}
+
+function alternar(conjunto: Set<string>, valor: string) {
+  const novo = new Set(conjunto);
+  if (novo.has(valor)) novo.delete(valor);
+  else novo.add(valor);
+  return novo;
 }

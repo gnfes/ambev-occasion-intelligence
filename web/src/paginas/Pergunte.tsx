@@ -4,13 +4,23 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, type Mensagem, type RespostaChat } from "../api";
 import { useCarregar } from "../componentes";
+import { FolhagemPalco } from "../Folhagem";
 
 const SUGESTOES = [
-  "Qual o score de mulher de 25 anos, classe C, capital do Sudeste, sábado à noite?",
-  "Sexta ou domingo para homens de 30 anos no Nordeste?",
-  "Quais cidades priorizar em MG?",
-  "Como está o radar de SP?",
+  { tema: "Score", texto: "Qual o score de mulher de 25 anos, classe C, capital do Sudeste, sábado à noite?" },
+  { tema: "Comparar", texto: "Sexta ou domingo para homens de 30 anos no Nordeste?" },
+  { tema: "Mapa", texto: "Quais cidades priorizar em MG?" },
+  { tema: "Radar", texto: "Como está o radar de SP?" },
 ];
+
+// Ferramentas do chat (src/occasion/chat/ferramentas.py) e a tela onde dá para ver mais.
+const FERRAMENTAS: Record<string, { nome: string; tela: string; descricao: string }> = {
+  consultar_contexto: { nome: "Occasion Score e engine", tela: "personas", descricao: "score, faixa, regra e plano de um contexto" },
+  mapa_oportunidade: { nome: "Mapa de oportunidades", tela: "mapa", descricao: "cidades em prioridade e ação recomendada" },
+  trend_radar: { nome: "Trend Radar", tela: "radar", descricao: "tendência de buscas e próximas semanas" },
+  metricas_modelo: { nome: "Métricas do modelo", tela: "modelo", descricao: "validação no tempo e limites" },
+};
+const nomeFerramenta = (f: string) => FERRAMENTAS[f]?.nome ?? f.replaceAll("_", " ");
 
 type Item = Mensagem & { meta?: Omit<RespostaChat, "resposta"> };
 
@@ -53,82 +63,126 @@ export default function Pergunte() {
   }
 
   const modo = status.dados;
+  const usadas = [...new Set(conversa.flatMap((m) => m.meta?.ferramentas ?? []))];
   return (
     <div>
-      <header className="cabeca">
-        <h1 className="display">Pergunte ao engine</h1>
+      <section className="palco palco-chat" aria-labelledby="titulo-chat">
+        <FolhagemPalco />
+        <h1 id="titulo-chat" className="display">
+          Pergunte ao engine
+        </h1>
         <p>
           Pergunte em português, como numa conversa. O assistente consulta o Occasion Score, o Mapa e o Radar para
           responder: todo número vem dessas ferramentas, não da memória do modelo de linguagem.
         </p>
         {modo && (
-          <p className="nota" style={{ marginTop: 8 }}>
-            {modo.modo === "gemini"
-              ? `Respostas do Gemini (${modo.modelo}).`
-              : "Modo local: sem GEMINI_API_KEY no servidor, respondo por palavras-chave."}
-          </p>
+          <span className="selo selo-modo">
+            <span className={`luz ${modo.modo}`} aria-hidden />
+            {modo.modo === "gemini" ? `Gemini conectado (${modo.modelo})` : "Modo local, sem chave do Gemini"}
+          </span>
         )}
-      </header>
+      </section>
 
-      <div className="chat">
-        {conversa.length === 0 && (
-          <div className="sugestoes">
-            {SUGESTOES.map((s) => (
-              <button key={s} onClick={() => enviar(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-        {conversa.map((m, i) => (
-          <motion.div
-            key={i}
-            className={`bolha ${m.papel}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            {m.papel === "assistente" ? <Markdown remarkPlugins={[remarkGfm]}>{m.texto}</Markdown> : m.texto}
-            {m.meta && m.meta.ferramentas.length > 0 && (
-              <div className="ferramentas" aria-label="Ferramentas consultadas">
-                {m.meta.ferramentas.map((f, j) => (
-                  <span key={j}>{f.replaceAll("_", " ")}</span>
-                ))}
+      <div className="chat-grade">
+        <div className="chat">
+          {conversa.length === 0 && (
+            <div className="sugestoes">
+              {SUGESTOES.map((s) => (
+                <button key={s.texto} onClick={() => enviar(s.texto)}>
+                  <span className="tema">{s.tema}</span>
+                  {s.texto}
+                </button>
+              ))}
+            </div>
+          )}
+          {conversa.map((m, i) => (
+            <motion.div
+              key={i}
+              className={`linha-chat ${m.papel}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              {m.papel === "assistente" && <Avatar />}
+              <div className={`bolha ${m.papel}`}>
+                {m.papel === "assistente" ? <Markdown remarkPlugins={[remarkGfm]}>{m.texto}</Markdown> : m.texto}
+                {m.meta && m.meta.ferramentas.length > 0 && (
+                  <div className="ferramentas" aria-label="Ferramentas consultadas">
+                    {m.meta.ferramentas.map((f, j) => (
+                      <span key={j}>{nomeFerramenta(f)}</span>
+                    ))}
+                  </div>
+                )}
+                {m.meta?.aviso && <p className="nota" style={{ marginBottom: 0 }}>{m.meta.aviso}</p>}
               </div>
-            )}
-            {m.meta?.aviso && <p className="nota" style={{ marginBottom: 0 }}>{m.meta.aviso}</p>}
-          </motion.div>
-        ))}
-        {pensando && (
-          <div className="bolha assistente nota" aria-live="polite">
-            Consultando o engine…
+            </motion.div>
+          ))}
+          {pensando && (
+            <div className="linha-chat assistente" aria-live="polite">
+              <Avatar />
+              <div className="bolha assistente digitando" aria-label="Consultando o engine">
+                <span />
+                <span />
+                <span />
+              </div>
+            </div>
+          )}
+          {erro && (
+            <div className="erro" role="alert">
+              {erro}
+            </div>
+          )}
+          <div ref={fim} />
+          <form
+            className="entrada"
+            onSubmit={(e) => {
+              e.preventDefault();
+              enviar(texto);
+            }}
+          >
+            <input
+              aria-label="Sua pergunta"
+              placeholder="Ex.: onde ativar no Sul no sábado à noite?"
+              value={texto}
+              maxLength={4000}
+              onChange={(e) => setTexto(e.target.value)}
+            />
+            <button className="botao" type="submit" disabled={pensando || !texto.trim()}>
+              Perguntar
+            </button>
+          </form>
+        </div>
+
+        <aside className="chat-lado">
+          <div className="cartao">
+            <p className="rotulo">O que o assistente consulta</p>
+            <div className="lista-ferramentas">
+              {Object.entries(FERRAMENTAS).map(([id, f]) => (
+                <a key={id} href={`#${f.tela}`} className={usadas.includes(id) ? "usada" : undefined}>
+                  <b>{f.nome}</b>
+                  <span>{f.descricao}</span>
+                  {usadas.includes(id) && <em>usada nesta conversa</em>}
+                </a>
+              ))}
+            </div>
           </div>
-        )}
-        {erro && (
-          <div className="erro" role="alert">
-            {erro}
-          </div>
-        )}
-        <div ref={fim} />
-        <form
-          className="entrada"
-          onSubmit={(e) => {
-            e.preventDefault();
-            enviar(texto);
-          }}
-        >
-          <input
-            aria-label="Sua pergunta"
-            placeholder="Ex.: onde ativar no Sul no sábado à noite?"
-            value={texto}
-            maxLength={4000}
-            onChange={(e) => setTexto(e.target.value)}
-          />
-          <button className="botao" type="submit" disabled={pensando || !texto.trim()}>
-            Perguntar
-          </button>
-        </form>
+          {conversa.length > 0 && (
+            <button className="chip" onClick={() => setConversa([])}>
+              Começar outra conversa
+            </button>
+          )}
+        </aside>
       </div>
     </div>
+  );
+}
+
+function Avatar() {
+  return (
+    <svg className="avatar-chat" viewBox="0 0 32 32" aria-hidden>
+      <circle cx="16" cy="16" r="15" fill="#D7262C" />
+      <circle cx="16" cy="17" r="9" fill="#fff" />
+      <circle cx="16" cy="17" r="5" fill="#0E1A13" />
+    </svg>
   );
 }
