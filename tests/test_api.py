@@ -175,3 +175,19 @@ def test_radar_uf_aguenta_semana_sem_um_dos_termos(cliente):
         cliente.app.state.radar_series = series
     assert r.status_code == 200
     assert any(linha.get("pizza") is None for linha in r.json()["serie"])
+
+
+def test_semana_tem_28_momentos_e_bate_com_o_predict(cliente):
+    r = cliente.post("/semana", json=ENTRADA)
+    assert r.status_code == 200
+    grade = r.json()
+    assert len(grade) == 28
+    assert {(c["dia_semana"], c["turno"]) for c in grade} == {
+        (d, t) for d in range(1, 8) for t in ("manha", "almoco", "tarde", "noite")
+    }
+    sab_noite = next(c for c in grade if c["dia_semana"] == 6 and c["turno"] == "noite")
+    corpo = cliente.post("/predict", json=ENTRADA).json()
+    assert sab_noite["occasion_score"] == corpo["occasion_score"]
+    assert sab_noite["classification"] == corpo["classification"]
+    melhor = max(grade, key=lambda c: c["occasion_score"])
+    assert melhor["occasion_score"] == corpo["best_moment"]["occasion_score"]

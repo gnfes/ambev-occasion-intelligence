@@ -59,6 +59,7 @@ flowchart LR
     Mapa --> API
     Radar --> API
     API -->|HTTP| App[app/<br/>Streamlit]
+    API -->|HTTP| Web[web/<br/>React]
 ```
 
 | Layer | Technology | Why |
@@ -68,7 +69,8 @@ flowchart LR
 | Model | scikit-learn (logistic with splines, Platt), LightGBM, FLAML | candidates of increasing capacity; the choice is made by experiment |
 | Explanation | exact linear SHAP of the logistic model | each feature's contribution is closed-form and adds up to the score's logit |
 | Service | FastAPI + Pydantic | validated input and output contract |
-| Interface | Streamlit + pydeck + Altair | simulator, map and radar on top of the API |
+| Interface | React + Vite + TypeScript (motion, d3-geo) | main front end: personas, map, radar and chat on top of the API |
+| Support interface | Streamlit + pydeck + Altair | detailed simulator, map and radar on top of the API |
 | Reproducibility | uv (lock), pytest, ruff, GitHub Actions | pinned environment and tests in CI |
 
 ## Installation and usage
@@ -83,6 +85,14 @@ The trained model (`models/`) and the reference tables (`data/referencia/`) are 
 uv sync
 ./app/rodar.sh
 ```
+
+For the React front end (needs [Node.js](https://nodejs.org/) 20 or newer):
+
+```bash
+./web/rodar.sh
+```
+
+It starts the API and the front end at http://localhost:5173 (synthetic personas, opportunity map, Trend Radar and chat). The front end calls the API through `/api`, proxied by Vite; set `OCCASION_API_URL` to point it at another API.
 
 The script starts the API at http://localhost:8000 (interactive docs at `/docs`) and the app at http://localhost:8501. To start them separately:
 
@@ -348,6 +358,7 @@ A case extra. It tells whether interest in pizza is rising or falling in each st
 
 ```
 app/                    Streamlit app (API client) and rodar.sh
+web/                    React front end (Vite + TypeScript, API client) and rodar.sh
 data/referencia/        small versioned public tables (association, creators, map, radar)
 docs/                   architecture, model card, Data Card and reports
 models/                 served model and interval replicas

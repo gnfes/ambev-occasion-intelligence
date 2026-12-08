@@ -241,6 +241,30 @@ def melhor_momento(
     }
 
 
+def grade_semana(modelo: final.OccasionScore, contexto: Contexto) -> list[dict]:
+    """Score dos 28 momentos da semana (7 dias × 4 turnos) para o mesmo perfil, numa chamada.
+
+    É a mesma grade que `melhor_momento` percorre; o front usa para o mapa de calor da semana.
+    """
+    grade = [
+        Contexto(**{**asdict(contexto), "dia_semana": d, "turno": tr})
+        for d in DIAS
+        for tr in TURNOS
+    ]
+    score = modelo.prever(_linhas(modelo, grade))
+    faixas = modelo.faixa(score)
+    return [
+        {
+            "dia_semana": c.dia_semana,
+            "dia": DIAS[c.dia_semana],
+            "turno": c.turno,
+            "occasion_score": escala(modelo, s),
+            "classification": str(f),
+        }
+        for c, s, f in zip(grade, score, faixas, strict=True)
+    ]
+
+
 def noite_de_semana(modelo: final.OccasionScore, contexto: Contexto) -> dict:
     """Noite de segunda a quinta de maior score para o mesmo perfil (regra 5, frequência)."""
     grade = [

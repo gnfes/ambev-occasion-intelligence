@@ -336,6 +336,16 @@ def predict(entrada: ContextoEntrada, request: Request) -> dict:
     return engine.decidir(contexto, modelo, incerteza=request.app.state.incerteza).como_dict()
 
 
+@app.post("/semana")
+def semana(entrada: ContextoEntrada, request: Request) -> list[dict]:
+    """Score dos 28 momentos da semana (dia × turno) do perfil; dia e turno da entrada são ignorados."""
+    try:
+        contexto = engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro)) from erro
+    return engine.grade_semana(contexto=contexto, modelo=_modelo(request))
+
+
 @app.get("/mapa")
 def mapa(request: Request) -> list[dict]:
     """Ranking do Mapa de Oportunidade: municípios de 100 mil habitantes ou mais, em prioridade.

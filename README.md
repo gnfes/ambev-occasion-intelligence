@@ -59,6 +59,7 @@ flowchart LR
     Mapa --> API
     Radar --> API
     API -->|HTTP| App[app/<br/>Streamlit]
+    API -->|HTTP| Web[web/<br/>React]
 ```
 
 | Camada | Tecnologia | Por quê |
@@ -68,7 +69,8 @@ flowchart LR
 | Modelo | scikit-learn (logística com splines, Platt), LightGBM, FLAML | candidatos de capacidade crescente; a escolha é por experimento |
 | Explicação | SHAP linear exato da logística | a contribuição de cada feature é fechada e soma ao logit do score |
 | Serviço | FastAPI + Pydantic | contrato de entrada e saída validado |
-| Interface | Streamlit + pydeck + Altair | simulador, mapa e radar sobre a API |
+| Interface | React + Vite + TypeScript (motion, d3-geo) | front principal: personas, mapa, radar e chat sobre a API |
+| Interface de apoio | Streamlit + pydeck + Altair | simulador detalhado, mapa e radar sobre a API |
 | Reprodutibilidade | uv (lock), pytest, ruff, GitHub Actions | ambiente fixado e testes no CI |
 
 ## Instalação e execução
@@ -86,7 +88,15 @@ uv sync
 
 Para o chat da página **Perguntar** responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); o `rodar.sh` lê o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
 
-O script sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
+Para o front em React (pede [Node.js](https://nodejs.org/) 20 ou mais novo):
+
+```bash
+./web/rodar.sh
+```
+
+Ele sobe a API e o front em http://localhost:5173 (personas sintéticas, mapa de oportunidades, Trend Radar e chat). O front fala com a API por `/api`, repassado pelo Vite; para apontar para outra API, defina `OCCASION_API_URL`.
+
+O `app/rodar.sh` sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
 
 ```bash
 uv run uvicorn occasion.api.app:app --port 8000
@@ -351,6 +361,7 @@ Extra do case. Diz se o interesse por pizza está subindo ou caindo em cada UF e
 
 ```
 app/                    app Streamlit (cliente da API) e rodar.sh
+web/                    front React (Vite + TypeScript, cliente da API) e rodar.sh
 data/referencia/        tabelas públicas pequenas versionadas (associação, criadores, mapa, radar)
 docs/                   arquitetura, model card, Data Card e relatórios
 models/                 modelo servido e réplicas do intervalo
