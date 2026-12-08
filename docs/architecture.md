@@ -21,7 +21,7 @@ Quem usa o sistema e de que fontes ele depende:
 
 ```mermaid
 flowchart LR
-    U["Time de marca e trade<br/>(app Streamlit)"] --> S["Occasion Intelligence"]
+    U["Time de marca e trade<br/>(front React ou app Streamlit)"] --> S["Occasion Intelligence"]
     C["Outro sistema<br/>(API HTTP)"] -->|contexto| S
     S -->|microdados da POF| IBGE["FTP do IBGE<br/>POF 2008-09 e 2017-18, Censo 2022"]
     S -->|pizzarias ativas| RF["CNPJ<br/>Receita Federal"]
@@ -50,7 +50,8 @@ flowchart TB
     end
     subgraph online["Previsão (online)"]
         direction LR
-        APP["app/<br/>Streamlit"] -->|HTTP| API["api<br/>FastAPI"]
+        WEB["web/<br/>React"] -->|HTTP| API["api<br/>FastAPI"]
+        APP["app/<br/>Streamlit"] -->|HTTP| API
         API --> EN["decisao.engine<br/>7 regras"]
         EN --> PL["decisao.plano<br/>plano de ativação"]
         EN --> FO["decisao.fontes<br/>fontes e limites"]
@@ -72,10 +73,11 @@ flowchart TB
 | Associação | Fatia do Guaraná no refrigerante em geral e na pizza por segmento, com IC95 | pandas, NumPy |
 | Mapa de Oportunidade | Público de 20 a 44 anos dos municípios com 100 mil habitantes ou mais, pontuado pelo modelo e cruzado com a oferta de pizzarias | pandas, geopandas (grupo `mapa`) |
 | Trend Radar | Tendência semanal de buscas por UF, fatores de calendário e clima, alerta | pandas, pytrends |
-| API | Contrato Pydantic de entrada e saída, `/predict`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
+| API | Contrato Pydantic de entrada e saída, `/predict`, `/semana`, `/personas`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
 | Chat | Pergunta em português respondida com o engine, o Mapa e o Radar; Gemini com chave, modo local sem | google-genai |
 | Decision Engine | Regras em ordem, plano de ativação, fontes e limites | Python puro |
-| App | Simulador, Mapa, Radar, Perguntar e página do modelo, sempre via HTTP | Streamlit, pydeck, Altair, httpx |
+| Front | Personas, Mapa, Radar, Pergunte (com histórico no navegador) e Como funciona, sempre via HTTP | React, Vite, TypeScript, motion, d3-geo |
+| App de apoio | Simulador detalhado, Mapa, Radar, Perguntar e página do modelo, sempre via HTTP | Streamlit, pydeck, Altair, httpx |
 
 ## Pipeline offline
 
@@ -132,6 +134,7 @@ Pacote `occasion` (em `src/`):
   - `associacao`: a tabela do Guaraná por segmento e os critérios de lacuna e baixa presença;
   - `plano`: o plano de ativação (para quem, onde, quando, canal, mecânica, medição);
   - `criadores`: o perfil de criador de conteúdo do plano, com fonte;
+  - `personas`: as personas sugeridas pelos dados (perfis com mais ocasiões esperadas para um objetivo);
   - `fontes`: a fonte e o ano de cada número, e o que o modelo não sabe.
 - `mapa`: `censo` (público por município), `cnpj` e `osm` (oferta de pizzarias), `score` (o modelo aplicado ao público) e `oportunidade` (as regras e o ranking).
 - `radar`: `trends`, `clima` e `feriados` (coletas), `radar` (tendência, fatores, validação e alerta).
@@ -139,6 +142,7 @@ Pacote `occasion` (em `src/`):
 - `api.app`: a API FastAPI.
 
 Fora do pacote:
+- `web/`: o front React (`src/api.ts` fala com a API por `/api`; `src/paginas/` tem uma tela por arquivo) e `rodar.sh`;
 - `app/`: o app Streamlit (`cliente.py` fala com a API; `paginas/` tem uma página por tela) e `rodar.sh`;
 - `models/`: o modelo servido e as réplicas do intervalo;
 - `data/referencia/`: tabelas pequenas e públicas que a API lê;
@@ -196,6 +200,8 @@ Registro curto das decisões que moldam o sistema (contexto, decisão e consequ�
 | Intervalo por bootstrap de todo o pipeline | Com 811 ocasiões, a incerteza é grande e precisa aparecer | IC95 e aviso de faixa incerta em cada resposta, sem mudar a regra |
 | Google Trends fora do score | Mede interesse, não consumo, e empatou com a região na ablação | O Trend Radar é um produto à parte, informativo |
 | App só via HTTP | Arquitetura em camadas pedida no case | O app roda contra qualquer instância da API; a API é testável sozinha |
+| Front em React | O Streamlit mostrava tudo, mas a interface não convencia o cliente | Visual da marca, mapa e gráficos próprios; nenhuma regra de negócio no front, que só mostra o que a API devolve |
+| Personas pelos dados | Personas escolhidas à mão não se sustentam | `decisao.personas` ordena os perfis por ocasiões esperadas e o engine decide; o nome é só interface |
 | Chat com modo local além do Gemini | A demonstração precisa rodar em qualquer computador, com ou sem chave | Sem chave, o chat entende as perguntas da demo por palavras-chave; com chave, o Gemini responde livre. Nos dois, todo número vem das mesmas ferramentas |
 | Tabelas de referência versionadas | A demonstração precisa rodar de um clone, sem baixar 2,3 GB | `uv sync && ./app/rodar.sh` sobe tudo; refazer os números exige o pipeline completo |
 
