@@ -59,6 +59,7 @@ flowchart LR
     Mapa --> API
     Radar --> API
     API -->|HTTP| App[app/<br/>Streamlit]
+    API -->|HTTP| Web[web/<br/>React]
 ```
 
 | Layer | Technology | Why |
@@ -68,7 +69,8 @@ flowchart LR
 | Model | scikit-learn (logistic with splines, Platt), LightGBM, FLAML | candidates of increasing capacity; the choice is made by experiment |
 | Explanation | exact linear SHAP of the logistic model | each feature's contribution is closed-form and adds up to the score's logit |
 | Service | FastAPI + Pydantic | validated input and output contract |
-| Interface | Streamlit + pydeck + Altair | simulator, map and radar on top of the API |
+| Interface | React + Vite + TypeScript (motion, d3-geo) | main front end: personas, map, radar and chat on top of the API |
+| Support interface | Streamlit + pydeck + Altair | detailed simulator, map and radar on top of the API |
 | Reproducibility | uv (lock), pytest, ruff, GitHub Actions | pinned environment and tests in CI |
 
 ## Installation and usage
@@ -84,7 +86,17 @@ uv sync
 ./app/rodar.sh
 ```
 
-The script starts the API at http://localhost:8000 (interactive docs at `/docs`) and the app at http://localhost:8501. To start them separately:
+For the React front end (needs [Node.js](https://nodejs.org/) 20.19 or newer):
+
+```bash
+./web/rodar.sh
+```
+
+It starts the API and the front end at http://localhost:5173 (synthetic personas, opportunity map, Trend Radar and chat). The front end calls the API through `/api`, proxied by Vite; set `OCCASION_API_URL` to point it at another API.
+
+For the chat to answer with Gemini, copy `.env.example` to `.env` and fill in `GEMINI_API_KEY` (a [Google AI Studio](https://aistudio.google.com/apikey) key); both `rodar.sh` scripts read `.env`. Without a key, the chat answers in local mode, by keywords, with the same numbers. `.env` is not committed.
+
+`app/rodar.sh` starts the API at http://localhost:8000 (interactive docs at `/docs`) and the app at http://localhost:8501. To start them separately:
 
 ```bash
 uv run uvicorn occasion.api.app:app --port 8000
@@ -109,6 +121,9 @@ The response follows the case's contract (`occasion_score`, `classification`, `t
 | `GET /opcoes` | accepted values for each input field |
 | `GET /mapa` | Opportunity Map municipalities |
 | `GET /radar`, `GET /radar/{UF}` | Trend Radar alerts and the state's weekly series |
+| `POST /semana` | score of a profile's 28 moments of the week (day × meal period) |
+| `POST /personas` | data-suggested personas for a goal and a region |
+| `POST /chat`, `GET /chat/status` | Portuguese chat over the engine, personas, Map and Radar (Gemini with a key, local mode without) |
 | `GET /health` | status and model version |
 
 ### Full pipeline (reproduces the numbers)
@@ -170,7 +185,7 @@ Full sheet in the [model card](docs/model.en.md).
 | Splits by region or channel | Each region left out of training and tested nine years later; no channel | POF does not record channel |
 | SHAP | Exact linear SHAP of the logistic | with a linear model, the explanation is exact and needs no sampling |
 | Google Trends as a signal | Tested as a feature and kept out of the score; used in the Trend Radar | tied with region in the ablation and measures interest, not consumption |
-| FastAPI and Streamlit | FastAPI and Streamlit, with the app only over HTTP | it is the case's layered architecture |
+| FastAPI and Streamlit | FastAPI, with the React front end (main) and the Streamlit app only over HTTP | it is the case's layered architecture; React gave the interface the polish Streamlit could not |
 | Extras: Trend Radar, Opportunity Map, Price Lab | Trend Radar and Map delivered; no Price Lab | the POF food diary does not record the price of each consumption |
 
 ### How the final model was chosen
@@ -303,6 +318,12 @@ Each response says how much to trust the score, without changing the rule (the r
 
 The interval only measures the POF sample's variation. It does not cover habit changes since 2017-18 or model misspecification.
 
+### Data-suggested personas
+
+Personas are not hand-picked ([`decisao/personas.py`](src/occasion/decisao/personas.py), `POST /personas`). For a goal (conversion, awareness, channel action, building frequency or any action), an optional region and a moment, the engine scores the 1,000 grid profiles (region × area type × age band from 20 to 44 × sex × class) and ranks them by **expected occasions**: the chance in the meal period times the profile's size in the POF (person-period rows from both editions). Ranking by score alone would fill the list with class A, which has the highest chance but is a small share of occasions. The Decision Engine decides profiles in that order and keeps those with the requested action, at least 500 POF rows and at least 2 differing fields between them.
+
+In the front end, the Personas screen shows these suggestions, and the chat returns them as cards (`sugerir_personas` tool). The persona's name is interface only; Gemini is told not to invent habits, jobs or exact ages.
+
 ## Opportunity Map
 
 A case extra. It applies the model, without retraining, to the 20–44 audience of the 319 municipalities with 100k+ inhabitants (Census 2022) and crosses it with the supply of active pizzerias in the CNPJ registry (17,271 in those municipalities, out of 25,474 nationwide). Four rules: high potential and high supply → neighborhood pizzeria (65 municipalities); high potential and low supply → delivery and creators (31); medium potential with a B-to-D majority → awareness (161); the rest → monitor (62). Report (Portuguese): [opportunity map](docs/relatorios/mapa_oportunidade.md).
@@ -348,14 +369,16 @@ A case extra. It tells whether interest in pizza is rising or falling in each st
 
 ```
 app/                    Streamlit app (API client) and rodar.sh
+web/                    React front end (Vite + TypeScript, API client) and rodar.sh
 data/referencia/        small versioned public tables (association, creators, map, radar)
 docs/                   architecture, model card, Data Card and reports
 models/                 served model and interval replicas
 notebooks/              EDA (.py source and executed notebook)
 src/occasion/ingestao/  POF microdata download and reading
 src/occasion/modelagem/ table, candidates, final model, uncertainty and evaluation
-src/occasion/decisao/   Decision Engine, association, plan, creators and sources
+src/occasion/decisao/   Decision Engine, association, plan, creators, personas and sources
 src/occasion/mapa/      Opportunity Map
+src/occasion/chat/      chat (tools, local mode and Gemini)
 src/occasion/radar/     Trend Radar
 src/occasion/api/       FastAPI API
 tests/                  pytest (tests marked `dados` use the microdata)

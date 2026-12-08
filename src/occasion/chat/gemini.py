@@ -28,6 +28,9 @@ Regras:
   devolveu, e não explique como a ferramenta funciona por dentro.
 - Para score, fatores, recomendação ou melhor momento, chame consultar_contexto. Para
   comparar contextos, chame a ferramenta uma vez para cada um e compare os resultados.
+- Para "para quem", público, persona ou perfil a priorizar, chame sugerir_personas. Apresente
+  cada persona pelo perfil e pelo número, sem inventar nome, idade exata, profissão, hábito
+  ou gosto: a tela mostra as personas como cartões.
 - Para cidades e prioridades, chame mapa_oportunidade. Para tendência de buscas, trend_radar.
 - Para métricas, validação, baseline, candidatos, importância das variáveis ou por que o
   modelo é uma regressão logística, chame metricas_modelo.
@@ -111,7 +114,29 @@ def _funcoes(f: Ferramentas) -> list:
         """Escolha do modelo, validação temporal, métricas contra o baseline e importância."""
         return f.metricas_modelo()
 
-    return [consultar_contexto, mapa_oportunidade, trend_radar, metricas_modelo]
+    def sugerir_personas(
+        objetivo: str = "",
+        regiao: str = "",
+        canal: str = "",
+        dia_semana: int = 6,
+        turno: str = "noite",
+        quantidade: int = 4,
+    ) -> dict:
+        """Personas sugeridas pelos dados: perfis com mais ocasiões esperadas para um objetivo.
+
+        Args:
+            objetivo: conversao, awareness, canal, frequencia ou vazio para qualquer ação.
+            regiao: Norte, Nordeste, Sudeste, Sul, Centro-Oeste ou vazio para o Brasil.
+            canal: delivery, pizzaria, em_casa ou vazio.
+            dia_semana: 1 = segunda ... 7 = domingo.
+            turno: manha, almoco, tarde ou noite.
+            quantidade: quantas personas (1 a 6).
+        """
+        return f.sugerir_personas(
+            objetivo or None, regiao or None, canal or None, dia_semana, turno, quantidade
+        )
+
+    return [consultar_contexto, sugerir_personas, mapa_oportunidade, trend_radar, metricas_modelo]
 
 
 def responder(mensagens: list[dict], f: Ferramentas) -> tuple[str, list[str], str]:

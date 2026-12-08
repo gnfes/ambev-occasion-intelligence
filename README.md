@@ -59,6 +59,7 @@ flowchart LR
     Mapa --> API
     Radar --> API
     API -->|HTTP| App[app/<br/>Streamlit]
+    API -->|HTTP| Web[web/<br/>React]
 ```
 
 | Camada | Tecnologia | Por quê |
@@ -68,7 +69,8 @@ flowchart LR
 | Modelo | scikit-learn (logística com splines, Platt), LightGBM, FLAML | candidatos de capacidade crescente; a escolha é por experimento |
 | Explicação | SHAP linear exato da logística | a contribuição de cada feature é fechada e soma ao logit do score |
 | Serviço | FastAPI + Pydantic | contrato de entrada e saída validado |
-| Interface | Streamlit + pydeck + Altair | simulador, mapa e radar sobre a API |
+| Interface | React + Vite + TypeScript (motion, d3-geo) | front principal: personas, mapa, radar e chat sobre a API |
+| Interface de apoio | Streamlit + pydeck + Altair | simulador detalhado, mapa e radar sobre a API |
 | Reprodutibilidade | uv (lock), pytest, ruff, GitHub Actions | ambiente fixado e testes no CI |
 
 ## Instalação e execução
@@ -84,9 +86,17 @@ uv sync
 ./app/rodar.sh
 ```
 
-Para o chat da página **Perguntar** responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); o `rodar.sh` lê o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
+Para o chat (tela **Pergunte** do front React ou **Perguntar** do Streamlit) responder com o Gemini, copie `.env.example` para `.env` e preencha `GEMINI_API_KEY` (chave do [Google AI Studio](https://aistudio.google.com/apikey)); os dois `rodar.sh` leem o `.env`. Sem chave, o chat responde no modo local, por palavras-chave, com os mesmos números: a demonstração roda em qualquer computador. O `.env` não vai para o git.
 
-O script sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
+Para o front em React (pede [Node.js](https://nodejs.org/) 20.19 ou mais novo):
+
+```bash
+./web/rodar.sh
+```
+
+Ele sobe a API e o front em http://localhost:5173 (personas sintéticas, mapa de oportunidades, Trend Radar e chat). O front fala com a API por `/api`, repassado pelo Vite; para apontar para outra API, defina `OCCASION_API_URL`.
+
+O `app/rodar.sh` sobe a API em http://localhost:8000 (documentação interativa em `/docs`) e o app em http://localhost:8501. Para subir separado:
 
 ```bash
 uv run uvicorn occasion.api.app:app --port 8000
@@ -111,7 +121,9 @@ A resposta segue o contrato do case (`occasion_score`, `classification`, `top_fa
 | `GET /opcoes` | valores aceitos em cada campo da entrada |
 | `GET /mapa` | municípios do Mapa de Oportunidade |
 | `GET /radar`, `GET /radar/{UF}` | alertas do Trend Radar e a série semanal da UF |
-| `POST /chat`, `GET /chat/status` | chat em português sobre o engine, o Mapa e o Radar (Gemini com chave, modo local sem) |
+| `POST /semana` | score dos 28 momentos da semana (dia × turno) de um perfil |
+| `POST /personas` | personas sugeridas pelos dados para um objetivo e uma região |
+| `POST /chat`, `GET /chat/status` | chat em português sobre o engine, as personas, o Mapa e o Radar (Gemini com chave, modo local sem) |
 | `GET /health` | estado e versão do modelo |
 
 ### Pipeline completo (reproduz os números)
@@ -173,7 +185,7 @@ Ficha completa no [model card](docs/model.md).
 | Splits por região ou canal | Cada região fora do treino e testada nove anos depois; canal não | a POF não registra canal |
 | SHAP | SHAP linear exato da logística | com um modelo linear, a explicação é exata e não precisa de amostragem |
 | Google Trends como sinal | Testado como feature e mantido fora do score; usado no Trend Radar | empatou com a região na ablação e mede interesse, não consumo |
-| FastAPI e Streamlit | FastAPI e Streamlit, com o app só via HTTP | é a arquitetura em camadas do case |
+| FastAPI e Streamlit | FastAPI, com o front React (principal) e o app Streamlit só via HTTP | é a arquitetura em camadas do case; o React deu à interface o acabamento que o Streamlit não permitia |
 | Extras: Trend Radar, Mapa de Oportunidade, Price Lab | Trend Radar e Mapa entregues; Price Lab não | o diário alimentar da POF não registra o preço de cada consumo |
 
 ### Como o modelo final foi escolhido
@@ -306,6 +318,12 @@ Cada resposta diz o quanto confiar no score, sem mudar a regra (a regra usa o sc
 
 O intervalo mede só a variação da amostra da POF. Ele não cobre a mudança de hábito desde 2017-18 nem erro de especificação do modelo.
 
+### Personas sugeridas pelos dados
+
+A persona não é escolhida à mão ([`decisao/personas.py`](src/occasion/decisao/personas.py), `POST /personas`). Para um objetivo (conversão, awareness, ação no canal, criar frequência ou qualquer ação), uma região opcional e um momento, o engine pontua os 1.000 perfis da grade (região × tipo de área × faixa de 20 a 44 anos × sexo × classe) e os ordena pelas **ocasiões esperadas**: a chance no turno vezes o tamanho do perfil na POF (linhas pessoa-turno das duas edições). Ordenar só pelo score encheria a lista de classe A, que tem a maior chance mas é uma fatia pequena das ocasiões. O Decision Engine decide os perfis nessa ordem e ficam os que têm a ação pedida, ao menos 500 linhas na POF e diferença de 2 campos ou mais entre si.
+
+No front, a tela de Personas mostra essas sugestões, e o chat as devolve como cartões (ferramenta `sugerir_personas`). O nome da persona é só interface; o Gemini é orientado a não inventar hábito, profissão ou idade exata.
+
 ## Mapa de Oportunidade
 
 Extra do case. Aplica o modelo, sem retreinar, ao público de 20 a 44 anos dos 319 municípios com 100 mil habitantes ou mais (Censo 2022) e cruza com a oferta de pizzarias ativas no CNPJ (17.271 nesses municípios, de 25.474 no país). Quatro regras: potencial alto e oferta alta → pizzaria do bairro (65 municípios); potencial alto e oferta baixa → delivery e criadores (31); potencial médio com maioria B a D → awareness (161); o resto → monitorar (62). Relatório: [mapa de oportunidade](docs/relatorios/mapa_oportunidade.md).
@@ -351,16 +369,17 @@ Extra do case. Diz se o interesse por pizza está subindo ou caindo em cada UF e
 
 ```
 app/                    app Streamlit (cliente da API) e rodar.sh
+web/                    front React (Vite + TypeScript, cliente da API) e rodar.sh
 data/referencia/        tabelas públicas pequenas versionadas (associação, criadores, mapa, radar)
 docs/                   arquitetura, model card, Data Card e relatórios
 models/                 modelo servido e réplicas do intervalo
 notebooks/              EDA (fonte .py e notebook executado)
 src/occasion/ingestao/  download e leitura dos microdados da POF
 src/occasion/modelagem/ tabela, candidatos, modelo final, incerteza e avaliação
-src/occasion/decisao/   Decision Engine, associação, plano, criadores e fontes
+src/occasion/decisao/   Decision Engine, associação, plano, criadores, personas e fontes
 src/occasion/mapa/      Mapa de Oportunidade
 src/occasion/radar/     Trend Radar
-src/occasion/chat/      chat Perguntar (ferramentas, modo local e Gemini)
+src/occasion/chat/      chat (ferramentas, modo local e Gemini)
 src/occasion/api/       API FastAPI
 tests/                  pytest (os marcados com `dados` usam os microdados)
 ```

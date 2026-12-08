@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from occasion.chat import gemini, local
 from occasion.chat.ferramentas import Ferramentas
-from occasion.decisao import engine, fontes
+from occasion.decisao import engine, fontes, personas
 from occasion.mapa.oportunidade import ARQUIVO_PONTOS_REFERENCIA
 from occasion.modelagem import final
 from occasion.modelagem import incerteza as inc
@@ -319,21 +319,55 @@ def opcoes() -> dict:
     }
 
 
-@app.post("/predict", response_model=Recomendacao)
-def predict(entrada: ContextoEntrada, request: Request) -> dict:
-    """Occasion Score, os 3 fatores de maior efeito e a categoria de ativação, com justificativa."""
-    modelo = _modelo(request)
-    versao = modelo.metadata.get("versao")
+def _contexto(entrada: ContextoEntrada, request: Request) -> engine.Contexto:
+    """Confere a versão pedida e monta o contexto do engine (409 ou 422 se não der)."""
+    versao = _modelo(request).metadata.get("versao")
     if entrada.versao_modelo is not None and entrada.versao_modelo != versao:
         raise HTTPException(
             status_code=409,
             detail=f"versão pedida {entrada.versao_modelo}, versão servida {versao}",
         )
     try:
-        contexto = engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
+        return engine.Contexto(**entrada.model_dump(exclude={"versao_modelo"}))
     except ValueError as erro:  # regra do engine que o schema não cobre
         raise HTTPException(status_code=422, detail=str(erro)) from erro
-    return engine.decidir(contexto, modelo, incerteza=request.app.state.incerteza).como_dict()
+
+
+@app.post("/predict", response_model=Recomendacao)
+def predict(entrada: ContextoEntrada, request: Request) -> dict:
+    """Occasion Score, os 3 fatores de maior efeito e a categoria de ativação, com justificativa."""
+    contexto = _contexto(entrada, request)
+    return engine.decidir(
+        contexto, _modelo(request), incerteza=request.app.state.incerteza
+    ).como_dict()
+
+
+@app.post("/semana")
+def semana(entrada: ContextoEntrada, request: Request) -> list[dict]:
+    """Score dos 28 momentos da semana (dia × turno) do perfil; dia e turno da entrada são ignorados."""
+    return engine.grade_semana(_modelo(request), _contexto(entrada, request))
+
+
+class PedidoPersonas(BaseModel):
+    """Objetivo e momento para sugerir personas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    objetivo: Literal[tuple(personas.OBJETIVOS)] | None = Field(
+        default=None, description="conversao, awareness, canal ou frequencia; vazio = qualquer"
+    )
+    regiao: Regiao | None = None
+    canal: Canal | None = None
+    dia_semana: Annotated[int, Field(strict=True, ge=1, le=7)] = 6
+    turno: Turno = "noite"
+    quantidade: Annotated[int, Field(strict=True, ge=1, le=6)] = 4
+
+
+@app.post("/personas")
+def sugerir_personas(pedido: PedidoPersonas, request: Request) -> dict:
+    """Personas sugeridas pelos dados: perfis com mais ocasiões esperadas para o objetivo."""
+    s = request.app.state
+    return personas.sugerir(s.modelo, s.incerteza, **pedido.model_dump())
 
 
 @app.get("/mapa")
@@ -412,6 +446,9 @@ class RespostaChat(BaseModel):
     modelo: str | None = Field(description="modelo do Gemini usado; vazio no modo local")
     ferramentas: list[str] = Field(description="ferramentas do engine chamadas para responder")
     aviso: str | None = Field(description="por que a resposta veio no modo local, se for o caso")
+    personas: list[dict] = Field(
+        default_factory=list, description="personas sugeridas na resposta, para o front mostrar"
+    )
 
 
 def _ferramentas(request: Request) -> Ferramentas:
@@ -449,8 +486,10 @@ def chat(entrada: EntradaChat, request: Request) -> dict:
                 "modelo": nome,
                 "ferramentas": usadas,
                 "aviso": None,
+                "personas": ferramentas.personas,
             }
         except Exception as erro:  # noqa: BLE001 (rede, chave, cota ou modelo: segue no modo local)
+            ferramentas.personas = []  # as do Gemini não valem para a resposta local
             aviso = f"Gemini indisponível ({erro.__class__.__name__}: {str(erro)[:200]}); respondi no modo local."
     else:
         aviso = "Sem GEMINI_API_KEY no servidor: respondi no modo local."
@@ -461,4 +500,5 @@ def chat(entrada: EntradaChat, request: Request) -> dict:
         "modelo": None,
         "ferramentas": usadas,
         "aviso": aviso,
+        "personas": ferramentas.personas,
     }

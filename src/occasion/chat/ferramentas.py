@@ -7,9 +7,9 @@ linguagem poder corrigir a chamada.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from occasion.decisao import engine
+from occasion.decisao import engine, personas
 from occasion.modelagem import final
 from occasion.modelagem import incerteza as inc
 
@@ -56,6 +56,55 @@ class Ferramentas:
     incerteza: inc.Incerteza | None
     mapa: list[dict]
     radar: dict | None
+    # Personas sugeridas nesta resposta (o front mostra como cartões).
+    personas: list[dict] = field(default_factory=list)
+
+    def sugerir_personas(
+        self,
+        objetivo: str | None = None,
+        regiao: str | None = None,
+        canal: str | None = None,
+        dia_semana: int = 6,
+        turno: str = "noite",
+        quantidade: int = 4,
+    ) -> dict:
+        try:
+            if isinstance(dia_semana, float) and dia_semana.is_integer():
+                dia_semana = int(dia_semana)
+            r = personas.sugerir(
+                self.modelo,
+                self.incerteza,
+                objetivo=objetivo or None,
+                regiao=regiao or None,
+                canal=canal or None,
+                dia_semana=dia_semana,
+                turno=turno,
+                quantidade=int(quantidade),
+            )
+        except (ValueError, TypeError) as erro:
+            return {"erro": str(erro)}
+        # Mais de uma chamada na mesma resposta (ex.: comparar regiões) soma os cartões.
+        vistos = {(str(p["contexto"]), str(p["momento"])) for p in self.personas}
+        for p in r["personas"]:
+            nova = {**p, "momento": {"dia_semana": dia_semana, "turno": turno}}
+            if (str(nova["contexto"]), str(nova["momento"])) not in vistos:
+                self.personas.append(nova)
+        return {
+            "pedido": r["pedido"],
+            "personas": [
+                {
+                    "perfil": p["perfil"],
+                    "occasion_score": p["occasion_score"],
+                    "faixa": p["classification"],
+                    "recomendacao": p["recommendation_name"],
+                    "regra": p["rule"],
+                    "sinal_de_associacao": p["sinal"],
+                }
+                for p in r["personas"]
+            ],
+            "como_foram_escolhidas": r["como"],
+            "fonte": "Occasion Score (POF 2008-09 e 2017-18, IBGE) e Decision Engine",
+        }
 
     def consultar_contexto(
         self,
