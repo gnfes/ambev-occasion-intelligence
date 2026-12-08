@@ -125,6 +125,15 @@ a { color: var(--green); }
   position: relative;
   overflow: hidden;
 }
+.palco > :not(.folhagem-palco) { position: relative; z-index: 1; }
+.folhagem-palco {
+  position: absolute; top: 0; right: 0; width: min(46%, 560px); height: auto; pointer-events: none;
+}
+.trilho { overflow: hidden; }
+.trilho > :not(.folhagem-trilho) { position: relative; z-index: 1; }
+.folhagem-trilho { position: absolute; left: 0; bottom: 0; width: 100%; height: 300px; pointer-events: none; }
+@media (max-width: 900px) { .folhagem-trilho { display: none; } }
+@media (max-width: 640px) { .folhagem-palco { width: 70%; opacity: 0.55; } }
 .palco h1 { font-size: clamp(2.6rem, 5vw, 4.6rem); margin: 0; max-width: 16ch; }
 .palco p { color: var(--on-green-muted); max-width: 58ch; margin: 12px 0 0; }
 .palco .aviso { font-size: 0.8rem; margin-top: 18px; }

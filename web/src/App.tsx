@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FolhagemTrilho } from "./Folhagem";
 import Mapa from "./paginas/Mapa";
 import Modelo from "./paginas/Modelo";
 import Personas from "./paginas/Personas";
@@ -31,6 +32,7 @@ export default function App() {
   return (
     <div className="casca">
       <aside className="trilho">
+        <FolhagemTrilho />
         <div className="marca">
           <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden>
             <circle cx="16" cy="16" r="15" fill="#D7262C" />

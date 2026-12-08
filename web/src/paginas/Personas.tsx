@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api, type Contexto, type Recomendacao } from "../api";
 import { Erro, Fatores, Fruto, SeloFaixa, useCarregar } from "../componentes";
+import { FolhagemPalco } from "../Folhagem";
 import { PERSONAS } from "../personas";
 import {
   CANAIS,
@@ -50,6 +51,7 @@ export default function Personas() {
   return (
     <div>
       <section className="palco" aria-labelledby="titulo-personas">
+        <FolhagemPalco />
         <h1 id="titulo-personas" className="display">
           Para quem a pizza pede Guaraná?
         </h1>
