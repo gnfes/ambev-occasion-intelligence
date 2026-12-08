@@ -261,6 +261,15 @@ a { color: var(--green); }
 .lista-ferramentas a em { font-style: normal; font-size: 0.75rem; font-weight: 700; color: var(--green); }
 .lista-ferramentas a.usada { border-color: var(--green); background: #EEF5EF; box-shadow: inset 4px 0 0 var(--green); }
 .palco-chat { padding-bottom: 28px; }
+.lista-conversas { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
+.lista-conversas > div { display: flex; align-items: stretch; border: 1px solid var(--hair); border-radius: var(--r-s); }
+.lista-conversas > div.atual { border-color: var(--green); box-shadow: inset 4px 0 0 var(--green); }
+.lista-conversas .abrir { all: unset; cursor: pointer; flex: 1; min-width: 0; padding: 8px 10px; display: flex; flex-direction: column; }
+.lista-conversas .abrir b { font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista-conversas .abrir span { font-size: 0.75rem; color: var(--muted); }
+.lista-conversas .apagar { all: unset; cursor: pointer; padding: 0 12px; color: var(--muted); font-size: 1.1rem; }
+.lista-conversas .apagar:hover { color: var(--fruit); }
+.lista-conversas button:focus-visible { outline: 3px solid var(--gold); }
 .selo-modo { margin-top: 16px; background: rgb(255 255 255 / 0.1); color: var(--on-green); }
 .luz { width: 8px; height: 8px; border-radius: 50%; background: var(--on-green-muted); }
 .luz.gemini { background: #6EE08F; box-shadow: 0 0 0 3px rgb(110 224 143 / 0.25); }

@@ -23,10 +23,71 @@ const FERRAMENTAS: Record<string, { nome: string; tela: string; descricao: strin
 const nomeFerramenta = (f: string) => FERRAMENTAS[f]?.nome ?? f.replaceAll("_", " ");
 
 type Item = Mensagem & { meta?: Omit<RespostaChat, "resposta"> };
+type Conversa = { id: string; titulo: string; atualizada: string; mensagens: Item[] };
+
+// Histórico salvo só neste navegador (localStorage): nada vai para a API nem para servidor.
+const CHAVE = "occasion.conversas.v1";
+const MAX_CONVERSAS = 30;
+
+function lerConversas(): Conversa[] {
+  try {
+    const bruto = JSON.parse(localStorage.getItem(CHAVE) ?? "[]");
+    return Array.isArray(bruto) ? bruto : [];
+  } catch {
+    return [];
+  }
+}
+
+function gravarConversas(lista: Conversa[]) {
+  try {
+    localStorage.setItem(CHAVE, JSON.stringify(lista.slice(0, MAX_CONVERSAS)));
+  } catch {
+    // Sem espaço ou navegação privada: segue sem salvar.
+  }
+}
+
+const novoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export default function Pergunte() {
   const status = useCarregar(api.chatStatus, []);
+  const [salvas, setSalvas] = useState<Conversa[]>(lerConversas);
+  const [id, setId] = useState(novoId);
   const [conversa, setConversa] = useState<Item[]>([]);
+
+  // Cada mudança na conversa atual atualiza o histórico, com a mais recente no topo.
+  useEffect(() => {
+    if (conversa.length === 0) return;
+    setSalvas((antes) => {
+      const titulo = conversa.find((m) => m.papel === "usuario")?.texto.slice(0, 80) ?? "Conversa";
+      const atual: Conversa = { id, titulo, atualizada: new Date().toISOString(), mensagens: conversa };
+      const lista = [atual, ...antes.filter((c) => c.id !== id)];
+      gravarConversas(lista);
+      return lista;
+    });
+  }, [conversa, id]);
+
+  function abrir(c: Conversa) {
+    if (pensando) return;
+    setId(c.id);
+    setConversa(c.mensagens);
+    setErro(null);
+  }
+
+  function nova() {
+    if (pensando) return;
+    setId(novoId());
+    setConversa([]);
+    setErro(null);
+  }
+
+  function apagar(alvo: string) {
+    setSalvas((antes) => {
+      const lista = antes.filter((c) => c.id !== alvo);
+      gravarConversas(lista);
+      return lista;
+    });
+    if (alvo === id) nova();
+  }
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -167,9 +228,35 @@ export default function Pergunte() {
             </div>
           </div>
           {conversa.length > 0 && (
-            <button className="chip" onClick={() => setConversa([])}>
+            <button className="chip" onClick={nova} disabled={pensando}>
               Começar outra conversa
             </button>
+          )}
+          {salvas.length > 0 && (
+            <div className="cartao">
+              <p className="rotulo">Conversas salvas neste navegador</p>
+              <div className="lista-conversas">
+                {salvas.map((c) => (
+                  <div key={c.id} className={c.id === id ? "atual" : undefined}>
+                    <button className="abrir" onClick={() => abrir(c)} disabled={pensando}>
+                      <b>{c.titulo}</b>
+                      <span>
+                        {new Date(c.atualizada).toLocaleString("pt-BR", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {c.mensagens.length} mensagens
+                      </span>
+                    </button>
+                    <button className="apagar" aria-label={`Apagar a conversa ${c.titulo}`} onClick={() => apagar(c.id)}>
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </aside>
       </div>
