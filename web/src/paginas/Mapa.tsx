@@ -5,6 +5,7 @@ import ufsBruto from "../../../data/referencia/ufs_ibge_minima.geojson?raw";
 import { api, type PontoMapa } from "../api";
 import { Erro, useCarregar } from "../componentes";
 import { CATEGORIAS_MAPA, fmt } from "../rotulos";
+import { SeletorEstados } from "../SeletorEstados";
 
 // O GeoJSON segue a RFC 7946 (anel externo anti-horário); o d3-geo espera o sentido contrário e,
 // sem inverter, desenha o globo inteiro menos o estado.
@@ -91,15 +92,8 @@ export default function Mapa() {
           </button>
         ))}
       </div>
-      <div className="chips chips-uf" role="group" aria-label="Filtrar por estado" style={{ marginBottom: 16 }}>
-        <button className="chip" aria-pressed={ufs.size === 0} onClick={() => setUfs(new Set())}>
-          Todos os estados
-        </button>
-        {todasUfs.map((uf) => (
-          <button key={uf} className="chip" aria-pressed={ufs.has(uf)} onClick={() => setUfs(alternar(ufs, uf))}>
-            {uf}
-          </button>
-        ))}
+      <div style={{ marginBottom: 16 }}>
+        <SeletorEstados disponiveis={todasUfs} selecionados={ufs} mudar={setUfs} />
       </div>
       <p className="nota" style={{ margin: "-6px 0 14px" }}>
         {visiveis.length} de {dados.length} municípios
