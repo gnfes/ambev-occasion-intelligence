@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from occasion.chat import gemini, local
 from occasion.chat.ferramentas import Ferramentas
-from occasion.decisao import engine, fontes
+from occasion.decisao import engine, fontes, personas
 from occasion.mapa.oportunidade import ARQUIVO_PONTOS_REFERENCIA
 from occasion.modelagem import final
 from occasion.modelagem import incerteza as inc
@@ -348,6 +348,28 @@ def semana(entrada: ContextoEntrada, request: Request) -> list[dict]:
     return engine.grade_semana(_modelo(request), _contexto(entrada, request))
 
 
+class PedidoPersonas(BaseModel):
+    """Objetivo e momento para sugerir personas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    objetivo: Literal[tuple(personas.OBJETIVOS)] | None = Field(
+        default=None, description="conversao, awareness, canal ou frequencia; vazio = qualquer"
+    )
+    regiao: Regiao | None = None
+    canal: Canal | None = None
+    dia_semana: Annotated[int, Field(strict=True, ge=1, le=7)] = 6
+    turno: Turno = "noite"
+    quantidade: Annotated[int, Field(strict=True, ge=1, le=6)] = 4
+
+
+@app.post("/personas")
+def sugerir_personas(pedido: PedidoPersonas, request: Request) -> dict:
+    """Personas sugeridas pelos dados: perfis com mais ocasiões esperadas para o objetivo."""
+    s = request.app.state
+    return personas.sugerir(s.modelo, s.incerteza, **pedido.model_dump())
+
+
 @app.get("/mapa")
 def mapa(request: Request) -> list[dict]:
     """Ranking do Mapa de Oportunidade: municípios de 100 mil habitantes ou mais, em prioridade.
@@ -424,6 +446,9 @@ class RespostaChat(BaseModel):
     modelo: str | None = Field(description="modelo do Gemini usado; vazio no modo local")
     ferramentas: list[str] = Field(description="ferramentas do engine chamadas para responder")
     aviso: str | None = Field(description="por que a resposta veio no modo local, se for o caso")
+    personas: list[dict] = Field(
+        default_factory=list, description="personas sugeridas na resposta, para o front mostrar"
+    )
 
 
 def _ferramentas(request: Request) -> Ferramentas:
@@ -461,8 +486,10 @@ def chat(entrada: EntradaChat, request: Request) -> dict:
                 "modelo": nome,
                 "ferramentas": usadas,
                 "aviso": None,
+                "personas": ferramentas.personas,
             }
         except Exception as erro:  # noqa: BLE001 (rede, chave, cota ou modelo: segue no modo local)
+            ferramentas.personas = []  # as do Gemini não valem para a resposta local
             aviso = f"Gemini indisponível ({erro.__class__.__name__}: {str(erro)[:200]}); respondi no modo local."
     else:
         aviso = "Sem GEMINI_API_KEY no servidor: respondi no modo local."
@@ -473,4 +500,5 @@ def chat(entrada: EntradaChat, request: Request) -> dict:
         "modelo": None,
         "ferramentas": usadas,
         "aviso": aviso,
+        "personas": ferramentas.personas,
     }

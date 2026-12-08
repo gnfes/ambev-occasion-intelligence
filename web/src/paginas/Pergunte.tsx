@@ -5,17 +5,21 @@ import remarkGfm from "remark-gfm";
 import { api, type Mensagem, type RespostaChat } from "../api";
 import { useCarregar } from "../componentes";
 import { FolhagemPalco } from "../Folhagem";
+import { abrirNaTela, linhaPerfil, nomear } from "../personas";
+import { fmt } from "../rotulos";
 
 const SUGESTOES = [
   { tema: "Score", texto: "Qual o score de mulher de 25 anos, classe C, capital do Sudeste, sábado à noite?" },
   { tema: "Comparar", texto: "Sexta ou domingo para homens de 30 anos no Nordeste?" },
   { tema: "Mapa", texto: "Quais cidades priorizar em MG?" },
   { tema: "Radar", texto: "Como está o radar de SP?" },
+  { tema: "Personas", texto: "Quais personas priorizar para conversão no Nordeste?" },
 ];
 
 // Ferramentas do chat (src/occasion/chat/ferramentas.py) e a tela onde dá para ver mais.
 const FERRAMENTAS: Record<string, { nome: string; tela: string; descricao: string }> = {
   consultar_contexto: { nome: "Occasion Score e engine", tela: "personas", descricao: "score, faixa, regra e plano de um contexto" },
+  sugerir_personas: { nome: "Personas sugeridas", tela: "personas", descricao: "perfis com mais ocasiões para um objetivo" },
   mapa_oportunidade: { nome: "Mapa de oportunidades", tela: "mapa", descricao: "cidades em prioridade e ação recomendada" },
   trend_radar: { nome: "Trend Radar", tela: "radar", descricao: "tendência de buscas e próximas semanas" },
   metricas_modelo: { nome: "Métricas do modelo", tela: "modelo", descricao: "validação no tempo e limites" },
@@ -172,6 +176,29 @@ export default function Pergunte() {
                     {m.meta.ferramentas.map((f, j) => (
                       <span key={j}>{nomeFerramenta(f)}</span>
                     ))}
+                  </div>
+                )}
+                {m.meta?.personas && m.meta.personas.length > 0 && (
+                  <div className="personas-chat">
+                    {m.meta.personas.map((p, j, todas) => {
+                      const nome = nomear(todas)[j];
+                      return (
+                      <div key={JSON.stringify(p.contexto)} className="persona-chat">
+                        <span className="avatar" aria-hidden>
+                          {nome[0]}
+                        </span>
+                        <div>
+                          <b>{nome}</b>
+                          <small>{linhaPerfil(p)}</small>
+                          <span className="frase">{p.recommendation_name}</span>
+                          <button className="link-botao" disabled={pensando} onClick={() => abrirNaTela(p, nome)}>
+                            Abrir na tela de Personas
+                          </button>
+                        </div>
+                        <span className="score-mini">{fmt(p.occasion_score, 1)}</span>
+                      </div>
+                      );
+                    })}
                   </div>
                 )}
                 {m.meta?.aviso && <p className="nota" style={{ marginBottom: 0 }}>{m.meta.aviso}</p>}

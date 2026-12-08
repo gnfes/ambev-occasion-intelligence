@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 # Variáveis do .env (ex.: GEMINI_API_KEY do chat), se o arquivo existir.
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 PORTA="${PORTA_API:-8000}"
+if curl -sf "http://localhost:$PORTA/health" >/dev/null; then
+  echo "Já há uma API na porta $PORTA; feche-a (ou use PORTA_API) e rode de novo." >&2
+  exit 1
+fi
 uv run uvicorn occasion.api.app:app --port "$PORTA" &
 API=$!
 trap 'kill $API 2>/dev/null' EXIT

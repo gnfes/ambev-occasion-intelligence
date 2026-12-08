@@ -83,9 +83,11 @@ def test_ferramentas_do_gemini_usam_o_engine(api):
     s = app.state
     from occasion.chat.ferramentas import Ferramentas
 
-    consultar, mapa, radar, metricas = gemini._funcoes(
-        Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar)
-    )
+    f = Ferramentas(s.modelo, s.incerteza, s.mapa, s.radar)
+    consultar, sugerir, mapa, radar, metricas = gemini._funcoes(f)
+    lista = sugerir("conversao", "Nordeste", "", 6.0)["personas"]
+    assert lista and len(f.personas) == len(lista)
+    assert "erro" in sugerir("outro")
     r = consultar("noite", 6.0, "Sudeste", "capital", "25-29", "mulher", 5)
     assert 0 < r["occasion_score"] < 100 and r["faixa"] in {"alta", "media", "baixa"}
     assert "erro" in consultar("noite", 9, "Sudeste", "capital", "25-29", "mulher", 5)

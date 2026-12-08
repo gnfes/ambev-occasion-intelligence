@@ -124,6 +124,31 @@ export type AlertaRadar = {
 export type Radar = { gerado_em: string; semana_ate: string; alertas: AlertaRadar[] };
 export type SerieRadar = { semana: string; pizza: number | null; ["guaraná"]: number | null }[];
 
+export type PersonaSugerida = {
+  contexto: Omit<Contexto, "turno" | "dia_semana">;
+  classe: string;
+  perfil: string;
+  occasion_score: number;
+  classification: string;
+  recommendation_category: string;
+  recommendation_name: string;
+  rule: number;
+  sinal: string[];
+  ocasioes_na_pof: number | null;
+  linhas_na_pof: number | null;
+  momento?: { dia_semana: number; turno: Contexto["turno"] };
+  nome?: string; // só na interface: nome fictício dado na lista onde ela apareceu
+};
+
+export type PedidoPersonas = {
+  objetivo?: "conversao" | "awareness" | "canal" | "frequencia" | null;
+  regiao?: string | null;
+  canal?: string | null;
+  dia_semana?: number;
+  turno?: Contexto["turno"];
+  quantidade?: number;
+};
+
 export type Mensagem = { papel: "usuario" | "assistente"; texto: string };
 export type RespostaChat = {
   resposta: string;
@@ -131,6 +156,7 @@ export type RespostaChat = {
   modelo: string | null;
   ferramentas: string[];
   aviso: string | null;
+  personas: PersonaSugerida[];
 };
 
 async function pedir<T>(caminho: string, init?: RequestInit): Promise<T> {
@@ -152,6 +178,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify(c),
     }),
+  personas: (p: PedidoPersonas) =>
+    pedir<{ personas: PersonaSugerida[]; como: string; pedido: { objetivo: string | null; regiao: string | null } }>("/personas", { method: "POST", body: JSON.stringify(p) }),
   mapa: () => pedir<PontoMapa[]>("/mapa"),
   radar: () => pedir<Radar>("/radar"),
   radarUf: (sigla: string) => pedir<{ alerta: AlertaRadar; serie: SerieRadar }>(`/radar/${sigla}`),

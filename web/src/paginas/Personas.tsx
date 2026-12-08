@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
-import { api, type Contexto, type Recomendacao } from "../api";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type Contexto, type PedidoPersonas, type Recomendacao } from "../api";
 import { Erro, Fatores, Fruto, SeloFaixa, useCarregar } from "../componentes";
 import { FolhagemPalco } from "../Folhagem";
-import { PERSONAS } from "../personas";
+import { linhaPerfil, nomear, personaPedida, type Perfil } from "../personas";
 import {
   CANAIS,
   DIAS,
@@ -18,33 +18,82 @@ import {
 } from "../rotulos";
 
 const ORDEM_TURNOS = ["manha", "almoco", "tarde", "noite"] as const;
-type Perfil = Omit<Contexto, "turno" | "dia_semana">;
+
+const OBJETIVOS: { id: PedidoPersonas["objetivo"]; nome: string }[] = [
+  { id: null, nome: "Qualquer ação" },
+  { id: "conversao", nome: "Conversão" },
+  { id: "awareness", nome: "Awareness" },
+  { id: "canal", nome: "Ação no canal" },
+  { id: "frequencia", nome: "Criar frequência" },
+];
+
+const mesmoPerfil = (a: Perfil, b: Perfil) =>
+  a.regiao === b.regiao &&
+  a.tipo_area === b.tipo_area &&
+  a.faixa_idade === b.faixa_idade &&
+  a.sexo === b.sexo &&
+  a.renda_sm === b.renda_sm;
 
 export default function Personas() {
-  const [personaId, setPersonaId] = useState(PERSONAS[0].id);
-  const [perfil, setPerfil] = useState<Perfil>(PERSONAS[0].contexto);
-  const [dia, setDia] = useState(6);
-  const [turno, setTurno] = useState<Contexto["turno"]>("noite");
+  // Persona aberta a partir do chat: entra selecionada, no momento em que foi sugerida.
+  const [vinda, setVinda] = useState(personaPedida);
+  const [objetivo, setObjetivo] = useState<PedidoPersonas["objetivo"]>(null);
+  const [regiao, setRegiao] = useState<string>("");
+  const [perfil, setPerfil] = useState<Perfil | null>(vinda?.contexto ?? null);
+  const [dia, setDia] = useState(vinda?.momento?.dia_semana ?? 6);
+  const [turno, setTurno] = useState<Contexto["turno"]>(vinda?.momento?.turno ?? "noite");
   const [ajustar, setAjustar] = useState(false);
-  const persona = PERSONAS.find((p) => p.id === personaId);
 
-  function escolher(id: string) {
-    const p = PERSONAS.find((x) => x.id === id)!;
-    setPersonaId(id);
-    setPerfil(p.contexto);
-  }
+  // As personas vêm dos dados: os perfis com mais ocasiões esperadas para o objetivo, no
+  // momento escolhido. Trocar objetivo ou região seleciona a primeira da lista nova.
+  const sugestao = useCarregar(
+    () => api.personas({ objetivo, regiao: regiao || null, dia_semana: dia, turno, quantidade: 6 }),
+    [objetivo, regiao, dia, turno],
+  );
+  const lista = useMemo(() => {
+    const l = sugestao.dados?.personas ?? [];
+    return vinda && !l.some((p) => mesmoPerfil(p.contexto, vinda.contexto)) ? [vinda, ...l] : l;
+  }, [sugestao.dados, vinda]);
+  // A persona vinda do chat vale para o momento em que foi sugerida: mexer em objetivo,
+  // região, dia ou turno a tira da lista.
+  const filtro = JSON.stringify([objetivo, regiao, dia, turno]);
+  const [filtroInicial] = useState(filtro);
+  useEffect(() => {
+    if (vinda && filtro !== filtroInicial) setVinda(null);
+  }, [filtro, filtroInicial, vinda]);
+  const [filtroUsado, setFiltroUsado] = useState(JSON.stringify([objetivo, regiao]));
+  useEffect(() => {
+    const atual = JSON.stringify([objetivo, regiao]);
+    // Só decide com a resposta do filtro atual (a anterior continua em `dados` enquanto carrega).
+    const d = sugestao.dados;
+    if (!d || d.pedido.objetivo !== (objetivo ?? null) || d.pedido.regiao !== (regiao || null)) return;
+    const nova = d.personas;
+    if (perfil === null || atual !== filtroUsado) {
+      // Lista vazia: nada selecionado, para o resultado antigo não parecer do filtro novo.
+      setPerfil(vinda && atual === filtroUsado ? vinda.contexto : (nova[0]?.contexto ?? null));
+      setFiltroUsado(atual);
+    }
+  }, [sugestao.dados, objetivo, regiao, perfil, filtroUsado, vinda]);
+  const nomes = useMemo(() => nomear(lista), [lista]);
+  const indice = perfil ? lista.findIndex((p) => mesmoPerfil(p.contexto, perfil)) : -1;
 
-  const contexto: Contexto = { ...perfil, canal: perfil.canal || null, turno, dia_semana: dia };
+  const contexto: Contexto | null = perfil
+    ? { ...perfil, canal: perfil.canal || null, turno, dia_semana: dia }
+    : null;
   const chave = JSON.stringify(contexto);
-  const reco = useCarregar(() => api.prever(contexto), [chave]);
+  const reco = useCarregar(() => (contexto ? api.prever(contexto) : Promise.resolve(null)), [chave]);
 
   // A semana inteira do perfil (7 dias × 4 turnos), numa chamada só.
   const chavePerfil = JSON.stringify(perfil);
   const semana = useCarregar(
     () =>
-      api
-        .semana({ ...perfil, canal: perfil.canal || null, turno: "noite", dia_semana: 6 })
-        .then((g) => g.map((c) => ({ d: c.dia_semana, t: c.turno, score: c.occasion_score, faixa: c.classification }))),
+      perfil
+        ? api
+            .semana({ ...perfil, canal: perfil.canal || null, turno: "noite", dia_semana: 6 })
+            .then((g) =>
+              g.map((c) => ({ d: c.dia_semana, t: c.turno, score: c.occasion_score, faixa: c.classification })),
+            )
+        : Promise.resolve(undefined),
     [chavePerfil],
   );
 
@@ -56,28 +105,70 @@ export default function Personas() {
           Para quem a pizza pede Guaraná?
         </h1>
         <p>
-          Escolha uma persona e um momento da semana. O Occasion Score diz quão provável é a ocasião de pizza com
-          refrigerante, e o engine responde que ação faz sentido, onde, quando e com que mensagem.
+          Diga o que a marca quer e onde. O engine percorre todos os perfis de 20 a 44 anos da POF e sugere as personas
+          com mais ocasiões de pizza com refrigerante esperadas para essa ação, no momento escolhido.
         </p>
-        <div className="elenco" role="group" aria-label="Personas">
-          {PERSONAS.map((p) => (
-            <button key={p.id} className="persona" aria-pressed={p.id === personaId} onClick={() => escolher(p.id)}>
+        <div className="filtros-palco">
+          <div className="chips" role="group" aria-label="Objetivo">
+            {OBJETIVOS.map((o) => (
+              <button key={o.nome} className="chip chip-escuro" aria-pressed={objetivo === o.id} onClick={() => setObjetivo(o.id)}>
+                {o.nome}
+              </button>
+            ))}
+          </div>
+          <label className="campo campo-escuro">
+            Região
+            <select value={regiao} onChange={(e) => setRegiao(e.target.value)}>
+              <option value="">Brasil</option>
+              {REGIOES.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div
+          className="elenco"
+          role="group"
+          aria-label="Personas sugeridas"
+          aria-busy={sugestao.carregando}
+          style={{ opacity: sugestao.carregando && lista.length ? 0.5 : 1, transition: "opacity .2s" }}
+        >
+          {lista.map((p, i) => (
+            <button
+              key={JSON.stringify(p.contexto)}
+              className="persona"
+              aria-pressed={!!perfil && mesmoPerfil(p.contexto, perfil)}
+              onClick={() => setPerfil(p.contexto)}
+            >
               <span className="avatar" aria-hidden>
-                {p.nome[0]}
+                {nomes[i][0]}
               </span>
               <span>
-                <b>
-                  {p.nome}, {p.idade}
-                </b>
-                <small>{p.cidade}</small>
-                <span className="frase">{p.frase}</span>
+                <b>{nomes[i]}</b>
+                <small>{linhaPerfil(p)}</small>
+                <span className="frase">{p.recommendation_name}</span>
+                <span className="persona-score">
+                  Score {fmt(p.occasion_score, 1)}
+                  {p.sinal.length > 0 && ` · sinal ${p.sinal.join(" e ")}`}
+                </span>
               </span>
             </button>
           ))}
+          {sugestao.carregando && lista.length === 0 && (
+            <p className="nota" style={{ color: "var(--on-green-muted)" }}>
+              Percorrendo os perfis da POF…
+            </p>
+          )}
+          {!sugestao.carregando && lista.length === 0 && !sugestao.erro && (
+            <p className="nota" style={{ color: "var(--on-green-muted)" }}>
+              Nenhum perfil com essa ação neste momento. Troque o objetivo, a região ou o dia e o turno abaixo.
+            </p>
+          )}
         </div>
+        {sugestao.erro && <Erro mensagem={sugestao.erro} />}
         <p className="aviso">
-          Personas sintéticas: nome, cidade e frase são ilustrativos. O engine só usa região, tipo de área, faixa de
-          idade, sexo, renda e canal; os números vêm da POF/IBGE.
+          Personas sugeridas pelos dados: perfis ordenados pelas ocasiões esperadas (chance no turno × tamanho do
+          perfil na POF). O nome é ilustrativo; o resto vem do engine.
         </p>
       </section>
 
@@ -116,22 +207,16 @@ export default function Personas() {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
           >
-            <AjustePerfil
-              perfil={perfil}
-              mudar={(p) => {
-                setPerfil(p);
-                setPersonaId("");
-              }}
-            />
+            {perfil && <AjustePerfil perfil={perfil} mudar={setPerfil} />}
           </motion.div>
         )}
       </AnimatePresence>
 
       {reco.erro && <Erro mensagem={reco.erro} />}
-      {reco.dados && (
+      {reco.dados && perfil && (
         <Resultado
           r={reco.dados}
-          nome={persona?.nome ?? "Este perfil"}
+          nome={indice >= 0 ? nomes[indice] : "Este perfil"}
           perfil={perfil}
           dia={dia}
           turno={turno}
