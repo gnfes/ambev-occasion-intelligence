@@ -249,6 +249,11 @@ def responder(pergunta: str, f: Ferramentas) -> tuple[str, list[str]]:
     t = _normalizar(pergunta)
     campos = ler_campos(pergunta)
     uf = campos["uf"][0] if campos["uf"] else None
+    if re.search(
+        r"persona|(quem|que publico|quais perfis) (priorizar|ativar|focar|mirar)",
+        t,
+    ):
+        return _resposta_personas(f, t, campos)
     if re.search(r"radar|tendencia|trends|busca|alerta", t):
         return _resposta_radar(f, uf)
     if re.search(r"mapa|cidade|municipio|ranking|onde (ativar|investir|priorizar)|priorizar", t):
@@ -295,3 +300,53 @@ def responder(pergunta: str, f: Ferramentas) -> tuple[str, list[str]]:
     texto += "\n\n_Fontes: " + "; ".join(fontes) + "._"
     texto += "\n\n_O score é associação, não causa: indica onde a ocasião já acontece._"
     return texto, ["consultar_contexto"]
+
+
+OBJETIVOS_TEXTO = [
+    (r"convers|converter", "conversao"),
+    (r"awareness|associa|conhecimento|lembran", "awareness"),
+    (r"frequencia|semana toda|dia de semana", "frequencia"),
+    (r"canal|delivery|ifood|pizzaria|em casa", "canal"),
+]
+TURNO_TEXTO = {"manha": "manhã", "almoco": "almoço", "tarde": "tarde", "noite": "noite"}
+NOMES_OBJETIVO = {
+    "conversao": "conversão",
+    "awareness": "awareness",
+    "frequencia": "criar frequência",
+    "canal": "ação no canal",
+}
+
+
+def _resposta_personas(f: Ferramentas, t: str, campos: dict) -> tuple[str, list[str]]:
+    objetivo = next((o for padrao, o in OBJETIVOS_TEXTO if re.search(padrao, t)), None)
+    regiao = campos["regiao"][0] if campos["regiao"] else None
+    dia = campos["dia_semana"][0] if campos["dia_semana"] else 6
+    turno = campos["turno"][0] if campos["turno"] else "noite"
+    canal = campos["canal"][0] if campos["canal"] else None
+    r = f.sugerir_personas(objetivo, regiao, canal, dia, turno, 4)
+    if "erro" in r:
+        return r["erro"], ["sugerir_personas"]
+    alvo = NOMES_OBJETIVO.get(objetivo, "qualquer ação")
+    onde = f" no {regiao}" if regiao else " no Brasil"
+    momento = f"{engine.DIAS[dia]}, {TURNO_TEXTO.get(turno, turno)}"
+    if not r["personas"]:
+        return (
+            (
+                f"Não achei persona com {alvo}{onde} em {momento}. "
+                "Tente outro momento ou outra região."
+            ),
+            ["sugerir_personas"],
+        )
+    linhas = [
+        f"- **{p['perfil']}**: score {str(p['occasion_score']).replace('.', ',')} "
+        f"(faixa {p['faixa']}), "
+        f"{p['recomendacao']} (regra {p['regra']})"
+        for p in r["personas"]
+    ]
+    texto = (
+        f"**Personas para {alvo}{onde}, {momento}:**\n\n"
+        + "\n".join(linhas)
+        + f"\n\n_Como escolhi: {r['como_foram_escolhidas']}_"
+        + f"\n\n_Fonte: {r['fonte']}._"
+    )
+    return texto, ["sugerir_personas"]

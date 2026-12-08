@@ -21,7 +21,7 @@ Who uses the system and which sources it depends on:
 
 ```mermaid
 flowchart LR
-    U["Brand and trade team<br/>(Streamlit app)"] --> S["Occasion Intelligence"]
+    U["Brand and trade team<br/>(React front end or Streamlit app)"] --> S["Occasion Intelligence"]
     C["Another system<br/>(HTTP API)"] -->|context| S
     S -->|POF microdata| IBGE["IBGE FTP<br/>POF 2008-09 and 2017-18, Census 2022"]
     S -->|active pizzerias| RF["CNPJ<br/>Receita Federal"]
@@ -50,7 +50,8 @@ flowchart TB
     end
     subgraph online["Prediction (online)"]
         direction LR
-        APP["app/<br/>Streamlit"] -->|HTTP| API["api<br/>FastAPI"]
+        WEB["web/<br/>React"] -->|HTTP| API["api<br/>FastAPI"]
+        APP["app/<br/>Streamlit"] -->|HTTP| API
         API --> EN["decisao.engine<br/>7 rules"]
         EN --> PL["decisao.plano<br/>activation plan"]
         EN --> FO["decisao.fontes<br/>sources and limitations"]
@@ -72,10 +73,11 @@ flowchart TB
 | Association | Guaraná's share of soda in general and of pizza by segment, with 95% CI | pandas, NumPy |
 | Opportunity Map | 20–44 audience of municipalities with 100k+ inhabitants, scored by the model and crossed with pizzeria supply | pandas, geopandas (`mapa` group) |
 | Trend Radar | Weekly search trend by state, calendar and weather factors, alert | pandas, pytrends |
-| API | Pydantic input and output contract, `/predict`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
+| API | Pydantic input and output contract, `/predict`, `/semana`, `/personas`, `/model`, `/mapa`, `/radar`, `/chat` | FastAPI, Pydantic |
 | Chat | Questions in Portuguese answered with the engine, the Map and the Radar; Gemini with a key, local mode without | google-genai |
 | Decision Engine | Ordered rules, activation plan, sources and limitations | plain Python |
-| App | Simulator, Map, Radar and model page, always over HTTP | Streamlit, pydeck, Altair, httpx |
+| Front end | Personas, Map, Radar, Ask (with in-browser history) and How it works, always over HTTP | React, Vite, TypeScript, motion, d3-geo |
+| Support app | Detailed simulator, Map, Radar, Ask and model page, always over HTTP | Streamlit, pydeck, Altair, httpx |
 
 ## Offline pipeline
 
@@ -132,6 +134,7 @@ Package `occasion` (in `src/`):
   - `associacao`: the Guaraná-by-segment table and the gap and low-presence criteria;
   - `plano`: the activation plan (who, where, when, channel, mechanic, measurement);
   - `criadores`: the plan's content-creator profile, with sources;
+  - `personas`: data-suggested personas (profiles with the most expected occasions for a goal);
   - `fontes`: the source and year of every number, and what the model does not know.
 - `mapa`: `censo` (audience by municipality), `cnpj` and `osm` (pizzeria supply), `score` (the model applied to the audience) and `oportunidade` (rules and ranking).
 - `radar`: `trends`, `clima` and `feriados` (collections), `radar` (trend, factors, validation and alert).
@@ -139,6 +142,7 @@ Package `occasion` (in `src/`):
 - `api.app`: the FastAPI API.
 
 Outside the package:
+- `web/`: the React front end (`src/api.ts` calls the API through `/api`; `src/paginas/` has one screen per file) and `rodar.sh`;
 - `app/`: the Streamlit app (`cliente.py` talks to the API; `paginas/` has one page per screen) and `rodar.sh`;
 - `models/`: the served model and the interval replicas;
 - `data/referencia/`: small public tables the API reads;
@@ -195,6 +199,8 @@ A short record of the decisions that shape the system (context, decision and con
 | Interval by bootstrapping the whole pipeline | With 811 occasions, uncertainty is large and must be visible | 95% CI and an uncertain-band warning in every response, without changing the rule |
 | Google Trends kept out of the score | It measures interest, not consumption, and tied with region in the ablation | The Trend Radar is a separate, informational product |
 | App only over HTTP | Layered architecture required by the case | The app runs against any API instance; the API is testable on its own |
+| React front end | Streamlit showed everything, but the interface did not win the client over | Brand look, custom map and charts; no business rule in the front end, which only shows what the API returns |
+| Data-suggested personas | Hand-picked personas do not hold up | `decisao.personas` ranks profiles by expected occasions and the engine decides; the name is interface only |
 | Versioned reference tables | The demo must run from a clone without downloading 2.3 GB | `uv sync && ./app/rodar.sh` brings everything up; rebuilding the numbers requires the full pipeline |
 
 ## Where artifacts live
